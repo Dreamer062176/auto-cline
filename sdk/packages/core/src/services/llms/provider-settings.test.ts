@@ -2,17 +2,27 @@ import { describe, expect, it } from "vitest";
 import { safeParseSettings, toProviderConfig } from "./provider-settings";
 
 describe("provider settings", () => {
-	it("formats Cline OAuth access tokens for runtime API keys", () => {
+	it("uses the gateway-issued key as the Cline runtime API key, never the JWT", () => {
 		const config = toProviderConfig({
 			provider: "cline",
 			model: "anthropic/claude-sonnet-4.6",
+			apiKey: "sk-gateway",
 			auth: {
 				accessToken: "oauth-access-token",
 			},
 		});
 
-		expect(config.apiKey).toBe("workos:oauth-access-token");
+		expect(config.apiKey).toBe("sk-gateway");
 		expect(config.accessToken).toBe("oauth-access-token");
+
+		// Per-key wallet: an account JWT alone no longer doubles as a model key.
+		expect(
+			toProviderConfig({
+				provider: "cline",
+				model: "anthropic/claude-sonnet-4.6",
+				auth: { accessToken: "oauth-access-token" },
+			}).apiKey,
+		).toBeUndefined();
 	});
 
 	it("accepts the Bedrock apikey authentication alias", () => {

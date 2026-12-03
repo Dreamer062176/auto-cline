@@ -584,6 +584,24 @@ fn spawn_desktop_backend_process(context: &AppContext) -> Result<Child, String> 
     if let Some(cli_path) = cli_path.as_ref() {
         command.env("CLINE_DESKTOP_CLI_PATH", cli_path);
     }
+    // Decoupled build: inject build-time endpoint defaults when provided via
+    // environment variables during compilation (parent runtime env always wins).
+    if non_empty_env("CLINE_API_BASE_URL").is_none() {
+        if let Some(build_api_url) = option_env!("CLINE_API_BASE_URL")
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            command.env("CLINE_API_BASE_URL", build_api_url);
+        }
+    }
+    if non_empty_env("CLINE_MARKETPLACE_CATALOG_URL").is_none() {
+        if let Some(build_catalog_url) = option_env!("CLINE_MARKETPLACE_CATALOG_URL")
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            command.env("CLINE_MARKETPLACE_CATALOG_URL", build_catalog_url);
+        }
+    }
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

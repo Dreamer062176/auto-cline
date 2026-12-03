@@ -152,6 +152,27 @@ export {
 	type UserRemoteConfigResponse,
 } from "./account";
 export {
+	GatewayCredentialError,
+	GatewayCredentialService,
+	type GatewayCredentialServiceOptions,
+	type GatewayBindingState,
+	type GatewayCredentialErrorCode,
+	type GatewayCredentials,
+	type GatewayModelAllowList,
+	type GatewayModelAllowListStatus,
+	type GatewayModelEntry,
+	type GatewayUiState,
+	type GatewayVersionListener,
+	isAccountLogoutWorthyGatewayError,
+	resolveGatewayUiState,
+} from "./gateway/credential-service";
+export {
+	type GatewayModelKeyRefreshHandler,
+	refreshGatewayModelKey,
+	resetGatewayModelKeyRefreshHandlerForTests,
+	setGatewayModelKeyRefreshHandler,
+} from "./gateway/model-key-refresh";
+export {
 	createOAuthClientCallbacks,
 	type OAuthClientCallbacksOptions,
 } from "./auth/client";
@@ -1074,6 +1095,13 @@ export { ensureLoginShellPath } from "./remote/shell-path";
 export { isClineAccountFeatureEnabled } from "./services/feature-flags/cline-account-feature-flags";
 export {
 	applyClineFeaturedModels,
+	applyClineModelAllowList,
+	filterClineModelsByAllowList,
+	gateClineModelSelection,
+	type ClineModelAllowList,
+	type ClineModelAllowListResolver,
+	type ClineModelAllowListStatus,
+	type ClineModelGateResult,
 	type ClineRecommendedModel,
 	type ClineRecommendedModelsData,
 	FALLBACK_CLINE_RECOMMENDED_MODELS,
@@ -1082,7 +1110,10 @@ export {
 	getCachedClineRecommendedModels,
 	peekClineRecommendedModels,
 	resetClineRecommendedModelsCacheForTests,
+	resetClineModelAllowListResolverForTests,
 	resolveClineDefaultModelId,
+	resolveClineModelAllowList,
+	setClineModelAllowListResolver,
 } from "./services/llms/cline-recommended-models";
 export {
 	clearLiveModelsCatalogCache,

@@ -221,11 +221,12 @@ describe("ProviderSettingsManager", () => {
 				refreshToken: "shared-refresh",
 			},
 		});
+		// Per-key wallet: the stored JWT never becomes the model apiKey.
 		expect(manager.getProviderConfig("cline-pass")).toMatchObject({
 			providerId: "cline-pass",
-			apiKey: "workos:shared-token",
 			baseUrl: "https://api.example.test",
 		});
+		expect(manager.getProviderConfig("cline-pass")?.apiKey).toBeUndefined();
 
 		manager.saveProviderSettings(
 			{
@@ -289,13 +290,15 @@ describe("ProviderSettingsManager", () => {
 				refreshToken: "shared-refresh",
 			},
 		});
-		expect(
-			manager.getLastUsedProviderConfig({ isClinePassEnabled: false }),
-		).toMatchObject({
+		const lastUsedConfig = manager.getLastUsedProviderConfig({
+			isClinePassEnabled: false,
+		});
+		expect(lastUsedConfig).toMatchObject({
 			providerId: "cline",
-			apiKey: "workos:shared-token",
 			baseUrl: "https://api.example.test",
 		});
+		// The JWT must not leak into the runtime model key anymore.
+		expect(lastUsedConfig?.apiKey).toBeUndefined();
 	});
 
 	it("returns default cline settings when cline-pass is last-used and no cline settings exist", () => {

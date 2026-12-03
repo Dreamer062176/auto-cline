@@ -20,9 +20,18 @@ describe("provider readiness", () => {
 				model: "claude-sonnet-4-6",
 			} satisfies ProviderSettings),
 		).toBe(false);
+		// Per-key wallet: JWT alone is account-only; readiness needs the
+		// gateway-delivered model key.
 		expect(
 			isProviderSettingsUsable("cline", {
 				provider: "cline",
+				auth: { accessToken: "token" },
+			} satisfies ProviderSettings),
+		).toBe(false);
+		expect(
+			isProviderSettingsUsable("cline", {
+				provider: "cline",
+				apiKey: "sk-gateway",
 				auth: { accessToken: "token" },
 			} satisfies ProviderSettings),
 		).toBe(true);

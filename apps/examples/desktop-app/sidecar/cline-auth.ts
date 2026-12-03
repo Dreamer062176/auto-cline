@@ -1,10 +1,11 @@
 import {
 	captureAuthRefreshSoftFailure,
-	getProviderAuthHandler,
+	formatProviderOAuthApiKey,
 	OAuthReauthRequiredError,
 	ProviderSettingsManager,
 	RuntimeOAuthTokenManager,
 } from "@cline/core";
+import type { ProviderSettings } from "@cline/core";
 import type { BasicLogger, ITelemetryService } from "@cline/shared";
 import { getClineEnvironmentConfig } from "@cline/shared";
 
@@ -22,6 +23,22 @@ export type ClineAuthTelemetryContext = {
 };
 
 /**
+ * The account bearer for auth-server APIs: the raw account JWT from the
+ * persisted OAuth `auth.accessToken`, normalized to the `workos:` prefix the
+ * server expects. This is deliberately NOT the model key: after the per-key
+ * wallet split, `getApiKey`/`resolveProviderApiKey` return the gateway-issued
+ * sk- (or nothing) for the cline provider, so the account token must be read
+ * straight from the OAuth access token.
+ */
+function readClineAccountToken(
+	settings: ProviderSettings | undefined,
+): string | undefined {
+	const raw =
+		settings?.auth?.accessToken?.trim() || settings?.auth?.apiKey?.trim();
+	return raw ? formatProviderOAuthApiKey("cline", { access: raw }) : undefined;
+}
+
+/**
  * Cline access tokens expire between app launches, so callers must resolve
  * through the refresh-aware manager instead of reading the persisted token
  * directly; the persisted token is only the fallback when a refresh fails.
@@ -33,20 +50,23 @@ export async function resolveFreshClineAuthToken(
 	let refreshError: Error | undefined;
 	try {
 		clineOAuthTokenManager ??= new RuntimeOAuthTokenManager();
-		const resolution = await clineOAuthTokenManager.resolveProviderApiKey({
-			providerId: "cline",
-		});
-		if (resolution?.apiKey) {
-			return resolution.apiKey;
-		}
+		// resolveProviderApiKey refreshes the account JWT and persists it. Its
+		// return value is now the gateway model key (sk-), never the JWT, so the
+		// account bearer is read back from the (possibly rotated) settings.
+		await clineOAuthTokenManager.resolveProviderApiKey({ providerId: "cline" });
 	} catch (error) {
 		// Fall back to the persisted token; when one exists the account request
 		// surfaces the auth failure to the caller.
 		refreshError = error instanceof Error ? error : new Error(String(error));
 	}
-	const persisted = getProviderAuthHandler("cline")?.getApiKey(
-		manager.getProviderSettings("cline"),
-	);
+	// A rejected refresh token means the persisted access token is dead too.
+	// Handing it out would turn the signed-out state into an opaque request
+	// failure (an error card whose Retry fails the same way) instead of the
+	// sign-in prompt. Transient refresh failures still fall back to it.
+	if (refreshError instanceof OAuthReauthRequiredError) {
+		return undefined;
+	}
+	const persisted = readClineAccountToken(manager.getProviderSettings("cline"));
 	// Never-signed-in resolves to undefined without a refresh attempt and is
 	// silent. A refresh failure with no persisted fallback means credentials
 	// existed but yielded nothing — that is the signal a real auth regression
@@ -59,13 +79,6 @@ export async function resolveFreshClineAuthToken(
 			errorName: refreshError.name,
 			errorCode: "desktop_refresh_failed_no_fallback_token",
 		});
-	}
-	// A rejected refresh token means the persisted access token is dead too.
-	// Handing it out would turn the signed-out state into an opaque request
-	// failure (an error card whose Retry fails the same way) instead of the
-	// sign-in prompt. Transient refresh failures still fall back to it.
-	if (refreshError instanceof OAuthReauthRequiredError) {
-		return undefined;
 	}
 	return persisted;
 }
@@ -82,16 +95,11 @@ export function getClineAccountId(): string | undefined {
 	return accountId || undefined;
 }
 
-/** Base URL of the Cline API (https://api.cline.bot in production), honoring
- * a per-provider baseUrl override and the environment config. */
+/** Base URL of the self-hosted account/auth server. Always resolves from
+ * environment config (never providers.json["cline"].baseUrl, which stores the
+ * New API model gateway host). */
 export function getClineApiBaseUrl(): string {
-	const override = new ProviderSettingsManager()
-		.getProviderSettings("cline")
-		?.baseUrl?.trim();
-	return (override || getClineEnvironmentConfig().apiBaseUrl).replace(
-		/\/+$/,
-		"",
-	);
+	return getClineEnvironmentConfig().apiBaseUrl.replace(/\/+$/, "");
 }
 
 export type ConnectorsApiAuth = {

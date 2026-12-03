@@ -205,8 +205,22 @@ export class RuntimeOAuthTokenManager {
 			sdkDebug(`oauth.resolve providerId=${providerId} outcome=not_refreshed`);
 		}
 
+		const modelApiKey = handler.getApiKey(nextSettings);
+		if (handler.usesAccessTokenAsApiKey === false) {
+			// Decoupled gateway (cline/cline-pass): the account JWT is not a
+			// model credential. Hosts inject the gateway-issued sk- into
+			// settings.apiKey; until that exists this resolves to "no key".
+			return modelApiKey
+				? {
+						apiKey: modelApiKey,
+						accountId: nextCredentials.accountId,
+						refreshed: wasRefreshed,
+					}
+				: null;
+		}
+
 		return {
-			apiKey: handler.getApiKey(nextSettings) ?? nextCredentials.access,
+			apiKey: modelApiKey ?? nextCredentials.access,
 			accountId: nextCredentials.accountId,
 			refreshed: wasRefreshed,
 		};

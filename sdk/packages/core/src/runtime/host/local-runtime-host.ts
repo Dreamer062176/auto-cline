@@ -15,6 +15,7 @@ import {
 } from "@cline/shared";
 import { setHomeDirIfUnset } from "@cline/shared/storage";
 import { isOAuthProvider } from "../../auth/provider-auth-registry";
+import { refreshGatewayModelKey } from "../../gateway/model-key-refresh";
 import type { ConnectorsRequest } from "../../extensions/composio/composio-meta-tools";
 import {
 	createCompactionStateAwarePrepareTurn,
@@ -2808,6 +2809,13 @@ export class LocalRuntimeHost implements RuntimeHost {
 		session: ActiveSession,
 		options?: { forceRefresh?: boolean },
 	): Promise<void> {
+		// Per-key wallet (#9): only force-refresh the gateway sk- on 401/403
+		// retries (options?.forceRefresh), not on every normal turn. Non-gateway
+		// providers are a no-op because the host handler declines them; the
+		// account login is never cleared here.
+		if (options?.forceRefresh) {
+			await refreshGatewayModelKey(session.config.providerId);
+		}
 		let resolved: RuntimeOAuthResolution | null = null;
 		try {
 			resolved = await this.oauthTokenManager.resolveProviderApiKey({

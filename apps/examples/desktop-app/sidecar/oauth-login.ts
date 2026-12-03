@@ -1,11 +1,11 @@
 import type { ProviderSettingsManager } from "@cline/core";
 import {
-	completeClineDeviceAuth,
+	createOAuthClientCallbacks,
 	getProviderAuthStorageId,
+	loginClineOAuth,
 	loginLocalProvider,
 	markLocalProviderEnabled,
 	saveLocalProviderOAuthCredentials,
-	startClineDeviceAuth,
 } from "@cline/core";
 import { getClineEnvironmentConfig } from "@cline/shared";
 
@@ -35,33 +35,35 @@ export type OAuthLoginDependencies = {
 };
 
 /**
- * Cline account providers sign in with the WorkOS device-code grant, whose
- * browser page asks the user to confirm a short code. `loginLocalProvider`
- * runs that flow but discards the code, so use the split helpers instead and
- * surface the code through `onUserCode` for the UI to display.
+ * Cline account providers sign in with the authorization-code flow against
+ * auth-server. The browser opens that server's login page; the loopback
+ * callback on 127.0.0.1 delivers the code. Other providers keep the shared
+ * `loginLocalProvider` path.
  */
 async function loginProviderForDesktop(
 	providerId: string,
 	existing: Parameters<typeof loginLocalProvider>[1],
 	openUrl: (url: string) => void,
-	onUserCode?: (userCode: string) => void,
+	_onUserCode?: (userCode: string) => void,
 	signal?: AbortSignal,
 ): ReturnType<typeof loginLocalProvider> {
 	if (providerId !== "cline" && providerId !== "cline-pass") {
 		return loginLocalProvider(providerId, existing, openUrl);
 	}
-	const device = await startClineDeviceAuth({ signal });
 	signal?.throwIfAborted();
-	onUserCode?.(device.userCode);
-	openUrl(device.verificationUriComplete ?? device.verificationUri);
-	return completeClineDeviceAuth({
-		signal,
-		deviceCode: device.deviceCode,
-		expiresInSeconds: device.expiresInSeconds,
-		pollIntervalSeconds: device.pollIntervalSeconds,
-		apiBaseUrl:
-			existing?.baseUrl?.trim() || getClineEnvironmentConfig().apiBaseUrl,
+	return loginClineOAuth({
+		// Always target the auth-server, never existing.baseUrl (which holds the model gateway URL).
+		apiBaseUrl: getClineEnvironmentConfig().apiBaseUrl,
+		useWorkOSDeviceAuth: false,
 		provider: providerId,
+		signal,
+		callbacks: createOAuthClientCallbacks({
+			onPrompt: async (prompt) => prompt.defaultValue ?? "",
+			openUrl,
+			onOpenUrlError: ({ error }) => {
+				throw error instanceof Error ? error : new Error(String(error));
+			},
+		}),
 	});
 }
 

@@ -63,12 +63,21 @@ describe("provider auth registry", () => {
 		expect(formatProviderOAuthApiKey("cline", { access: "workos:abc" })).toBe(
 			"workos:abc",
 		);
+		// Per-key wallet: a stored JWT alone is not a model API key.
 		expect(
 			getPersistedProviderApiKey("cline-pass", {
 				provider: "cline",
 				auth: { accessToken: "abc" },
 			}),
-		).toBe("workos:abc");
+		).toBeUndefined();
+		// The gateway-delivered sk- in apiKey is the model credential.
+		expect(
+			getPersistedProviderApiKey("cline-pass", {
+				provider: "cline",
+				apiKey: "sk-gateway",
+				auth: { accessToken: "abc" },
+			}),
+		).toBe("sk-gateway");
 	});
 
 	it("login/save for ClinePass stores credentials under Cline storage", async () => {
@@ -118,17 +127,27 @@ describe("provider auth registry", () => {
 		);
 	});
 
-	it("ClinePass resolves API keys from Cline storage", () => {
+	it("ClinePass resolves model keys from Cline storage apiKey, never the JWT", () => {
 		const getProviderSettings = vi.fn().mockReturnValue({
 			provider: "cline",
+			apiKey: "sk-gateway",
 			auth: { accessToken: "abc" },
 		});
 		const manager = { getProviderSettings } as never;
 
 		expect(resolveProviderApiKeyFromSettings(manager, "cline-pass")).toBe(
-			"workos:abc",
+			"sk-gateway",
 		);
 		expect(getProviderSettings).toHaveBeenCalledWith("cline");
+
+		// JWT alone must not leak into the model call chain anymore.
+		getProviderSettings.mockReturnValue({
+			provider: "cline",
+			auth: { accessToken: "abc" },
+		});
+		expect(
+			resolveProviderApiKeyFromSettings(manager, "cline-pass"),
+		).toBeUndefined();
 	});
 
 	it("login/save stores credentials under handler storageProviderId", async () => {

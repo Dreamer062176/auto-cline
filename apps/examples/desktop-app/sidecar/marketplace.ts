@@ -95,9 +95,12 @@ type CatalogLoader = () => Promise<unknown>;
 const MAX_OUTPUT_CHARS = 12_000;
 const INSTALL_COMMAND_TIMEOUT_MS = 120_000;
 const OFFICIAL_PLUGINS_REPO = "https://github.com/cline/plugins.git";
-const MARKETPLACE_CATALOG_URL =
-	process.env.CLINE_MARKETPLACE_CATALOG_URL?.trim() ||
-	"https://cline.github.io/marketplace/catalog.json";
+function resolveMarketplaceCatalogUrl(): string {
+	const explicit = process.env.CLINE_MARKETPLACE_CATALOG_URL?.trim();
+	if (explicit) return explicit;
+	const apiBase = process.env.CLINE_API_BASE_URL?.trim().replace(/\/+$/, "");
+	return apiBase ? `${apiBase}/marketplace/catalog.json` : "";
+}
 const SECRET_PATTERN =
 	/(api[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth(?:orization)?[_ -]?token|token|secret|password|authorization|credential)/i;
 const SECRET_KEY_VALUE_PATTERN =
@@ -110,7 +113,11 @@ const SECRET_AUTHORIZATION_VALUE_PATTERN =
 export async function fetchMarketplaceCatalog(
 	fetchImpl: CatalogFetch = fetch,
 ): Promise<unknown> {
-	const response = await fetchImpl(MARKETPLACE_CATALOG_URL, {
+	const catalogUrl = resolveMarketplaceCatalogUrl();
+	if (!catalogUrl) {
+		throw new Error("Marketplace catalog URL is not configured");
+	}
+	const response = await fetchImpl(catalogUrl, {
 		headers: { Accept: "application/json" },
 	});
 	if (!response.ok) {

@@ -495,3 +495,146 @@ export function applyClineFeaturedModels(
 		};
 	});
 }
+
+/**
+ * Personal model allow-list gate for the gateway-backed Cline providers
+ * (checklist item 7). The authoritative set is the ids the account's key can
+ * actually request (`GET /api/v1/gateway/models`); the built-in catalog is
+ * only capability/display enrichment, never the authorization source.
+ *
+ * The credential service lives in each host, so core receives the allow-list
+ * through an injectable resolver instead of importing the gateway layer. When
+ * no resolver is registered, or the status is not an authoritative `ok`, the
+ * catalog is returned untouched — a transient gateway error, an unprovisioned
+ * account, or a not-yet-logged-in client must never blank the picker.
+ */
+export type ClineModelAllowListStatus =
+	| "ok"
+	| "models_empty"
+	| "models_failed"
+	| "models_unavailable";
+
+export interface ClineModelAllowList {
+	status: ClineModelAllowListStatus;
+	modelIds: string[];
+}
+
+export type ClineModelAllowListResolver =
+	() => Promise<ClineModelAllowList | null>;
+
+let allowListResolver: ClineModelAllowListResolver | undefined;
+
+export function setClineModelAllowListResolver(
+	resolver: ClineModelAllowListResolver | undefined,
+): void {
+	allowListResolver = resolver;
+}
+
+export async function resolveClineModelAllowList(): Promise<ClineModelAllowList | null> {
+	if (!allowListResolver) return null;
+	try {
+		return await allowListResolver();
+	} catch {
+		// A throwing resolver is treated like a transient failure so the caller
+		// leaves the catalog ungated rather than emptying it.
+		return { status: "models_failed", modelIds: [] };
+	}
+}
+
+/**
+ * Keep only catalog models the allow-list authorizes. Matching mirrors the
+ * alias handling in `applyClineFeaturedModels` (exact id, Vercel/OpenRouter
+ * alias variants, then an unambiguous id slug) so a gateway id spelled
+ * differently from the catalog entry is not wrongly dropped. An empty allow
+ * list returns the input unchanged; callers decide gating.
+ */
+export function filterClineModelsByAllowList(
+	models: ProviderModel[],
+	allowIds: string[],
+): ProviderModel[] {
+	if (allowIds.length === 0) return models;
+	const allowSet = new Set(allowIds);
+	const allowSlugs = new Set(allowIds.map((id) => idSlug(id)));
+	return models.filter((model) => {
+		for (const lookupId of catalogLookupIds(model.id)) {
+			if (allowSet.has(lookupId)) return true;
+		}
+		return allowSlugs.has(idSlug(model.id));
+	});
+}
+
+/**
+ * Async gate used on the per-provider model-list path. Only an authoritative,
+ * non-empty `ok` set filters; every other outcome (unregistered resolver,
+ * empty/failed/unavailable) leaves the built-in catalog in place.
+ */
+export async function applyClineModelAllowList(
+	models: ProviderModel[],
+): Promise<ProviderModel[]> {
+	const allow = await resolveClineModelAllowList();
+	if (!allow || allow.status !== "ok" || allow.modelIds.length === 0) {
+		return models;
+	}
+	const filtered = filterClineModelsByAllowList(models, allow.modelIds);
+	const matchedIds = new Set<string>();
+	const matchedSlugs = new Set<string>();
+	for (const model of filtered) {
+		for (const lookupId of catalogLookupIds(model.id)) {
+			matchedIds.add(lookupId);
+		}
+		matchedSlugs.add(idSlug(model.id));
+	}
+	const missing: ProviderModel[] = [];
+	const seenMissing = new Set<string>();
+	for (const allowId of allow.modelIds) {
+		const normalized = allowId.trim();
+		if (
+			!normalized ||
+			seenMissing.has(normalized) ||
+			matchedIds.has(normalized) ||
+			matchedSlugs.has(idSlug(normalized))
+		) {
+			continue;
+		}
+		seenMissing.add(normalized);
+		missing.push({ id: normalized, name: normalized });
+	}
+	return [...filtered, ...missing];
+}
+
+export interface ClineModelGateResult {
+	modelId: string;
+	/** True when the authorized set rejected the selection and we switched. */
+	fellBack: boolean;
+}
+
+/**
+ * Session-layer gate (checklist #7): when the allow-list is authoritative and
+ * the selected model is no longer authorized, fall back to the first allowed
+ * id (guaranteed requestable by the key) and report the switch so callers can
+ * prompt. A non-ok status (empty/failed/unavailable), an unregistered
+ * resolver, or an authorized selection leaves the choice untouched.
+ */
+export async function gateClineModelSelection(
+	providerId: string,
+	selectedModelId: string,
+): Promise<ClineModelGateResult> {
+	const noop: ClineModelGateResult = { modelId: selectedModelId, fellBack: false };
+	if (providerId !== "cline" && providerId !== "cline-pass") {
+		return noop;
+	}
+	const allow = await resolveClineModelAllowList();
+	if (!allow || allow.status !== "ok" || allow.modelIds.length === 0) {
+		return noop;
+	}
+	const kept = filterClineModelsByAllowList(
+		[{ id: selectedModelId, name: selectedModelId }],
+		allow.modelIds,
+	);
+	if (kept.length > 0) return noop;
+	return { modelId: allow.modelIds[0] ?? selectedModelId, fellBack: true };
+}
+
+export function resetClineModelAllowListResolverForTests(): void {
+	allowListResolver = undefined;
+}

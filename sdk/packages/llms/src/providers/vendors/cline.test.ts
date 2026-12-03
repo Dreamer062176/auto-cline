@@ -279,6 +279,48 @@ describe("createCline", () => {
 	});
 });
 
+describe("createClineProviderModule web_search gating (eval add-on A)", () => {
+	const fetchMock = vi.fn<typeof fetch>();
+
+	async function buildWebSearchTool() {
+		const module = await createClineProviderModule(
+			{
+				providerId: "cline",
+				apiKey: "test-key",
+				baseUrl: "https://api.cline.bot/api/v1",
+				fetch: fetchMock,
+			} as unknown as GatewayResolvedProviderConfig,
+			{ provider: { id: "cline" } } as never,
+		);
+		return module.buildModelTools?.([{ name: "web_search" }] as never);
+	}
+
+	function withEnvironment(value: string, run: () => Promise<void>) {
+		const previous = process.env.CLINE_ENVIRONMENT;
+		process.env.CLINE_ENVIRONMENT = value;
+		return run().finally(() => {
+			if (previous === undefined) {
+				delete process.env.CLINE_ENVIRONMENT;
+			} else {
+				process.env.CLINE_ENVIRONMENT = previous;
+			}
+		});
+	}
+
+	it("does not register web_search in the decoupled (production) build", async () => {
+		await withEnvironment("production", async () => {
+			expect(await buildWebSearchTool()).toEqual({});
+		});
+	});
+
+	it("registers web_search when the environment advertises the endpoint", async () => {
+		await withEnvironment("staging", async () => {
+			const built = await buildWebSearchTool();
+			expect(Object.keys(built ?? {})).toContain("web_search");
+		});
+	});
+});
+
 function capturedRequestHeaders(
 	fetchMock: ReturnType<typeof vi.fn<typeof fetch>>,
 ): Record<string, string> {

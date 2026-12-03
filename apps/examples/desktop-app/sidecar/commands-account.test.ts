@@ -245,11 +245,16 @@ describe("cline_account command auth states", () => {
 
 	it("runs the account action unchanged when a fresh token resolves", async () => {
 		const { ctx, capture } = createContext();
+		// resolveProviderApiKey refreshes the account JWT and persists it; its
+		// return value is the gateway model key (sk-), so the account bearer is
+		// read back from the refreshed OAuth access token.
 		resolveProviderApiKeyMock.mockResolvedValue({
-			apiKey: "fresh-token",
+			apiKey: "sk-gateway-key",
 			refreshed: true,
 		});
-		getProviderSettingsMock.mockReturnValue(undefined);
+		getProviderSettingsMock.mockReturnValue({
+			auth: { accessToken: "fresh-access" },
+		});
 		const user = { id: "user-1", email: "beatrix@cline.bot" };
 		executeClineAccountActionMock.mockResolvedValue(user);
 
@@ -263,7 +268,11 @@ describe("cline_account command auth states", () => {
 		const serviceOptions = clineAccountServiceCtorMock.mock.calls[0][0] as {
 			getAuthToken: () => Promise<string | undefined>;
 		};
-		await expect(serviceOptions.getAuthToken()).resolves.toBe("fresh-token");
+		// The account API consumes the rotated account JWT, prefixed for the
+		// auth-server, never the gateway model key.
+		await expect(serviceOptions.getAuthToken()).resolves.toBe(
+			"workos:fresh-access",
+		);
 		expect(capture).not.toHaveBeenCalled();
 	});
 
@@ -356,7 +365,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 		const send = vi.fn();
 		ctx.wsClients.add({ send } as never);
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		const result = { switched: true };
 		executeClineAccountActionMock.mockResolvedValue(result);
 		vi.mocked(
@@ -405,7 +416,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 	it("adopts the account identity on login", async () => {
 		const { ctx, setDistinctId, updateCommonProperties } = createContext();
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({
 			id: "acct-1",
 			email: "dev@example.com",
@@ -476,14 +489,16 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 		vi.stubEnv("CLINE_CODE_CLOUD_AGENTS", "1");
 		const { ctx } = createContext();
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({ id: "acct-1" });
 		await runOperation(ctx, "fetchMe");
 		expect(await currentFlagsUserId()).toBe("acct-1");
 
 		executeClineAccountActionMock.mockResolvedValue(undefined);
 		getProviderSettingsMock.mockReturnValue({
-			auth: { accountId: "stale-acct" },
+			auth: { accessToken: "token", accountId: "stale-acct" },
 		});
 
 		await runOperation(ctx, "switchAccount");
@@ -497,7 +512,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 	it("adopts the identity from the refetch that follows a switch", async () => {
 		const { ctx } = createContext();
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({ id: "acct-1" });
 		await runOperation(ctx, "fetchMe");
 
@@ -513,7 +530,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 	it("clears the account identity on logout", async () => {
 		const { ctx, setDistinctId, updateCommonProperties } = createContext();
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({ id: "acct-1" });
 		await runOperation(ctx, "fetchMe");
 		expect(await currentFlagsUserId()).toBe("acct-1");
@@ -548,7 +567,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 	it("clears the identity when sign-out blanks the cline auth settings", async () => {
 		const { ctx, setDistinctId, updateCommonProperties } = createContext();
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({ id: "acct-1" });
 		await runOperation(ctx, "fetchMe");
 		expect(await currentFlagsUserId()).toBe("acct-1");
@@ -616,7 +637,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 	it("ignores settings writes for other providers", async () => {
 		const { ctx } = createContext();
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({ id: "acct-1" });
 		await runOperation(ctx, "fetchMe");
 
@@ -641,7 +664,9 @@ describe("cline_account keeps feature-flag identity in sync", () => {
 		const deviceId = getDesktopFeatureFlagsContext().distinctId;
 
 		resolveProviderApiKeyMock.mockResolvedValue({ apiKey: "token" });
-		getProviderSettingsMock.mockReturnValue({});
+		// The account bearer is the persisted OAuth access token, not the gateway
+		// model key resolveProviderApiKey now returns for the cline provider.
+		getProviderSettingsMock.mockReturnValue({ auth: { accessToken: "token" } });
 		executeClineAccountActionMock.mockResolvedValue({ id: "acct-1" });
 		await runOperation(ctx, "fetchMe");
 		expect(getDesktopFeatureFlagsContext().distinctId).toBe("acct-1");

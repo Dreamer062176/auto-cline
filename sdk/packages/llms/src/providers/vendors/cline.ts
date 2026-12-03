@@ -10,6 +10,7 @@ import type {
 	GatewayResolvedProviderConfig,
 } from "@cline/shared";
 import {
+	getClineEnvironmentConfig,
 	modelProducesImages,
 	usesImageGenerationOperation,
 } from "@cline/shared";
@@ -233,9 +234,18 @@ export async function createClineProviderModule(
 	config: GatewayResolvedProviderConfig,
 	context: GatewayProviderContext,
 ): Promise<ProviderFactoryResult> {
+	const apiBaseUrl = config.baseUrl?.trim();
+	if (!apiBaseUrl) {
+		// No implicit fallback host: the model URL must come from gateway
+		// credentials (or an explicit provider setting), otherwise the call
+		// would hit an unrelated server with this account's key.
+		throw new Error(
+			"Cline provider requires a base URL: sign in to receive gateway credentials or set the provider baseUrl explicitly.",
+		);
+	}
 	const providerOptions: ClineProviderOptions = {
 		apiKey: await resolveApiKey(config),
-		baseURL: config.baseUrl ?? "https://api.cline.bot/api/v1",
+		baseURL: apiBaseUrl,
 		headers: config.headers,
 		fetch: config.fetch,
 		onResponseError: readResponseErrorHandler(config),
@@ -272,8 +282,14 @@ export async function createClineProviderModule(
 			const result: ReturnType<
 				NonNullable<ProviderFactoryResult["buildModelTools"]>
 			> = {};
+			// Checklist #13 / eval add-on A: the self-hosted auth-server does not
+			// back the Cline web_search endpoint, so a decoupled build must not
+			// register the provider tool at all — otherwise a live request would
+			// hit a route that does not exist.
+			const supportsWebSearch =
+				getClineEnvironmentConfig().supportsWebSearch;
 			for (const tool of tools) {
-				if (tool.name === "web_search") {
+				if (tool.name === "web_search" && supportsWebSearch) {
 					result.web_search = {
 						tool: cline.tools.webSearch({
 							allowedDomains: tool.allowedDomains,

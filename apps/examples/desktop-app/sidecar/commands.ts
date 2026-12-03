@@ -68,6 +68,7 @@ import {
 	upgradeManagedHub,
 } from "@cline/core";
 import { CloudSessionApi } from "@cline/core/cloud";
+import { previewProviderModels } from "../webview/lib/provider-models-preview";
 import { resolveAudioTranscriptionRoute } from "@cline/llms";
 import {
 	CLINE_DEFAULT_MODEL_ID,
@@ -131,6 +132,11 @@ import {
 	isCloudAgentsEnabled,
 	refreshDesktopFeatureFlags,
 } from "./feature-flags";
+import {
+	invalidateGatewayCredentials,
+	postGatewayLogout,
+	syncGatewayCredentials,
+} from "./gateway-service";
 import { getHubStatus, restartHub } from "./hub-admin";
 import { isHubIndependentCommand } from "./hub-startup";
 import {
@@ -2958,13 +2964,13 @@ export async function handleCommand(
 			// an expired or server-revoked token. Explicit sign-out is handled
 			// at its source in `save_provider_settings`; this catches the rest
 			// so a stale account never keeps serving its rollout cohort.
+			invalidateGatewayCredentials({ clearStored: true, manager });
 			syncSignedOutAccountContext(ctx);
 			return CLINE_ACCOUNT_NOT_AUTHENTICATED_RESULT;
 		}
-		const settings = manager.getProviderSettings("cline");
 		const accountService = new ClineAccountService({
-			apiBaseUrl:
-				settings?.baseUrl?.trim() || getClineEnvironmentConfig().apiBaseUrl,
+			// Always target the auth-server, never providers.json["cline"].baseUrl (model gateway).
+			apiBaseUrl: getClineEnvironmentConfig().apiBaseUrl,
 			getAuthToken: async () => authToken,
 		});
 		const result = await executeClineAccountAction(
@@ -2972,6 +2978,7 @@ export async function handleCommand(
 			accountService,
 		);
 		if (operation === "switchAccount") {
+			invalidateGatewayCredentials({ clearStored: true, manager });
 			await resetCloudSessionManager(ctx);
 			if (isCloudAgentsEnabled()) {
 				try {
@@ -2998,10 +3005,9 @@ export async function handleCommand(
 		if (!authToken) {
 			return CLINE_ACCOUNT_NOT_AUTHENTICATED_RESULT;
 		}
-		const settings = manager.getProviderSettings("cline");
 		const environment = getClineEnvironmentConfig();
 		const requestOptions = {
-			apiBaseUrl: settings?.baseUrl?.trim() || environment.apiBaseUrl,
+			apiBaseUrl: environment.apiBaseUrl,
 			appBaseUrl: environment.appBaseUrl,
 			authToken,
 		};
@@ -3226,6 +3232,20 @@ export async function handleCommand(
 		return result;
 	}
 	if (command === "save_provider_settings") {
+		const requestProviderId = String(args?.provider ?? "").trim();
+		// Sign-out (checklist #14): revoke the server session with the still-valid
+		// account JWT BEFORE this write clears it, then drop cached gateway state
+		// so the next sign-in can never reuse this account's sk-. Bounded and
+		// non-blocking: a failed POST never stops the local cleanup.
+		const clearsClineAuth =
+			(requestProviderId === "cline" ||
+				requestProviderId === "cline-pass") &&
+			(args?.settings as { auth?: { accessToken?: unknown } } | undefined)?.auth
+				?.accessToken === "";
+		if (clearsClineAuth) {
+			await postGatewayLogout();
+			invalidateGatewayCredentials();
+		}
 		const providers = createHubProvidersApi(await ensureSharedHubClient(ctx));
 		const { clineCredentialsChanged, ...saved } = await providers.saveSettings({
 			...readProviderSettingsUpdate(args),
@@ -3237,6 +3257,9 @@ export async function handleCommand(
 		if (clineCredentialsChanged) {
 			// Reset also notifies viewers; ordinary preference changes keep the view.
 			await resetCloudSessionManager(ctx);
+			// The account changed or signed out: never let a cached gateway sk-
+			// from the previous identity be replayed (checklist #6 防串号).
+			invalidateGatewayCredentials();
 		}
 		if (saved.providerId === "cline" || saved.providerId === "cline-pass") {
 			// Sign-out clears auth through this command rather than an account action.
@@ -3244,6 +3267,29 @@ export async function handleCommand(
 			syncAccountContextFromSettings(ctx, new ProviderSettingsManager());
 		}
 		return saved;
+	}
+	if (command === "preview_provider_models") {
+		const headers =
+			args?.headers && typeof args.headers === "object"
+				? Object.fromEntries(
+						Object.entries(args.headers as Record<string, unknown>).flatMap(
+							([key, value]) => {
+								const name = key.trim();
+								return name && typeof value === "string" ? [[name, value]] : [];
+							},
+						),
+					)
+				: undefined;
+		const models = await previewProviderModels({
+			baseUrl: String(args?.base_url ?? ""),
+			apiKey: typeof args?.api_key === "string" ? args.api_key : undefined,
+			modelsSourceUrl:
+				typeof args?.models_source_url === "string"
+					? args.models_source_url
+					: undefined,
+			headers,
+		});
+		return { models };
 	}
 	if (command === "add_provider") {
 		const providers = createHubProvidersApi(await ensureSharedHubClient(ctx));
@@ -3322,6 +3368,11 @@ export async function handleCommand(
 		if (storageProviderId === "cline") {
 			// Re-scope cached cloud sessions after sign-in.
 			await resetCloudSessionManager(ctx);
+			// Drop the previous account's cached gateway credentials, then fetch
+			// and inject this account's model sk-/baseUrl so the first session is
+			// ready without waiting for a model call to trigger the sync.
+			invalidateGatewayCredentials({ clearStored: true, manager });
+			void syncGatewayCredentials(manager, { forceRefresh: true });
 		}
 		return result;
 	}

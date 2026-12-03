@@ -793,9 +793,6 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		defaultModelId: "cline-pass/kimi-k3.1-pro",
 		apiKeyEnv: ["CLINE_API_KEY"],
 		docsUrl: "https://docs.cline.bot/getting-started/clinepass",
-		defaults: {
-			baseUrl: "https://api.cline.bot/api/v1",
-		},
 	},
 	{
 		id: "cloudcode",

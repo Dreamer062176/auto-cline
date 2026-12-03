@@ -4,7 +4,9 @@ import type { BasicLogger, ITelemetryService } from "@cline/shared";
 import { FeatureFlag, getClineEnvironmentConfig } from "@cline/shared";
 import { z } from "zod";
 import { ClineAccountService } from "../../account";
-import { getProviderAuthHandler } from "../../auth/provider-auth-registry";
+import {
+	getProviderOAuthCredentialsFromSettings,
+} from "../../auth/provider-auth-registry";
 import { CloudSessionApi } from "../../cloud/api";
 import { CLOUD_COMPUTER_USE_ENV } from "../../cloud/computer-use-prompt";
 import { CloudSessionController } from "../../cloud/controller";
@@ -331,11 +333,7 @@ export class HubCloudSessionService {
 	private createController(): CloudSessionController {
 		const environment = getClineEnvironmentConfig();
 		const scope = this.scope;
-		const apiBaseUrl =
-			this.settings
-				.getProviderSettings("cline")
-				?.baseUrl?.trim()
-				.replace(/\/api\/v1\/*$/, "") || environment.apiBaseUrl;
+		const apiBaseUrl = environment.apiBaseUrl;
 		// The stored credentials the auth server last rejected outright. The
 		// controller polls through getAuthToken every few seconds; without this,
 		// a signed-out user's dead refresh token was re-sent on every poll, and
@@ -350,12 +348,25 @@ export class HubCloudSessionService {
 			);
 			if (credentials === rejectedCredentials) return undefined;
 			rejectedCredentials = undefined;
+			// Cloud sessions authenticate against the account API, so this is
+			// the legacy account-token chain (OAuth access token first). Under
+			// the gateway contract the cline handler's getApiKey only returns a
+			// model sk-, which must not leak into account auth; the refresh call
+			// below still rotates the stored JWT.
+			const readAccountToken = (): string | undefined => {
+				const settings = this.settings.getProviderSettings("cline");
+				if (!settings) return undefined;
+				return (
+					getProviderOAuthCredentialsFromSettings("cline", settings)?.access ??
+					settings.auth?.accessToken?.trim() ??
+					undefined
+				);
+			};
 			let token: string | undefined;
 			let refreshError: unknown;
 			try {
-				token = (
-					await this.tokenManager.resolveProviderApiKey({ providerId: "cline" })
-				)?.apiKey;
+				await this.tokenManager.resolveProviderApiKey({ providerId: "cline" });
+				token = readAccountToken();
 			} catch (error) {
 				refreshError = error;
 			}
@@ -368,9 +379,7 @@ export class HubCloudSessionService {
 				return undefined;
 			}
 			if (!token) {
-				token = getProviderAuthHandler("cline")?.getApiKey(
-					this.settings.getProviderSettings("cline"),
-				);
+				token = readAccountToken();
 			}
 			if (!token && refreshError) {
 				this.options.logger?.error?.("Cloud account token refresh failed", {

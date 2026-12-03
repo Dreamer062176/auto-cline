@@ -100,6 +100,8 @@ export interface ClineOAuthProviderOptions {
 	 * Optional identity provider name for token exchange.
 	 */
 	provider?: string;
+	/** Aborts the browser round-trip and the local callback wait. */
+	signal?: AbortSignal;
 }
 
 export interface ClineOAuthCredentials extends OAuthCredentials {
@@ -548,8 +550,13 @@ export async function loginClineOAuth(
 	const callbackUrl =
 		localServer?.callbackUrl ||
 		`http://127.0.0.1:${callbackPorts[0] ?? DEFAULT_CALLBACK_PORTS[0]}${callbackPath}`;
+	const abortLogin = () => {
+		localServer?.cancelWait();
+	};
+	options.signal?.addEventListener("abort", abortLogin, { once: true });
 
 	try {
+		options.signal?.throwIfAborted();
 		let credentials: ClineOAuthCredentials;
 		if (useWorkOSDeviceAuth) {
 			const clientId = getClineEnvironmentConfig().workOsClientId;
@@ -602,6 +609,7 @@ export async function loginClineOAuth(
 			if (authResult.error) {
 				throw new Error(`OAuth error: ${authResult.error}`);
 			}
+			options.signal?.throwIfAborted();
 			code = authResult.code;
 			provider = authResult.provider ?? provider;
 			if (!code) {
@@ -615,6 +623,7 @@ export async function loginClineOAuth(
 				provider = parsed.provider ?? provider;
 			}
 			if (!code) {
+				options.signal?.throwIfAborted();
 				throw new Error("Missing authorization code");
 			}
 			credentials = await exchangeAuthorizationCode(
@@ -648,6 +657,7 @@ export async function loginClineOAuth(
 		);
 		throw error;
 	} finally {
+		options.signal?.removeEventListener("abort", abortLogin);
 		localServer?.close();
 	}
 }

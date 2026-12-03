@@ -450,6 +450,11 @@ export type ClineAccountActionRequest =
 	  }
 	| {
 			action: "clineAccount";
+			operation: "fetchUsageTransactionsWithMeta";
+			userId?: string;
+	  }
+	| {
+			action: "clineAccount";
 			operation: "fetchPaymentTransactions";
 			userId?: string;
 	  }
@@ -465,6 +470,12 @@ export type ClineAccountActionRequest =
 	| {
 			action: "clineAccount";
 			operation: "fetchOrganizationUsageTransactions";
+			organizationId: string;
+			memberId?: string;
+	  }
+	| {
+			action: "clineAccount";
+			operation: "fetchOrganizationUsageTransactionsWithMeta";
 			organizationId: string;
 			memberId?: string;
 	  }

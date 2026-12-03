@@ -1,6 +1,9 @@
-const MARKETPLACE_CATALOG_URL =
-	process.env.CLINE_MARKETPLACE_CATALOG_URL?.trim() ||
-	"https://cline.github.io/marketplace/catalog.json";
+function resolveMarketplaceCatalogUrl(): string {
+	const explicit = process.env.CLINE_MARKETPLACE_CATALOG_URL?.trim();
+	if (explicit) return explicit;
+	const apiBase = process.env.CLINE_API_BASE_URL?.trim().replace(/\/+$/, "");
+	return apiBase ? `${apiBase}/marketplace/catalog.json` : "";
+}
 
 export const dynamic = "force-static";
 
@@ -18,7 +21,11 @@ const EMPTY_MARKETPLACE_CATALOG = {
 
 export async function GET() {
 	try {
-		const response = await fetch(MARKETPLACE_CATALOG_URL, {
+		const catalogUrl = resolveMarketplaceCatalogUrl();
+		if (!catalogUrl) {
+			return Response.json(EMPTY_MARKETPLACE_CATALOG);
+		}
+		const response = await fetch(catalogUrl, {
 			headers: { Accept: "application/json" },
 		});
 		if (!response.ok) {

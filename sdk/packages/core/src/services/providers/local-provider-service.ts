@@ -27,6 +27,7 @@ import {
 } from "../../auth/provider-auth-registry";
 import {
 	applyClineFeaturedModels,
+	applyClineModelAllowList,
 	getCachedClineRecommendedModels,
 	peekClineRecommendedModels,
 } from "../../services/llms/cline-recommended-models";
@@ -1109,6 +1110,11 @@ export async function getLocalProviderModels(
 					: undefined,
 			),
 		);
+		// Gate the list against the account's personal model allow-list
+		// (checklist item 7). A non-`ok` status leaves the catalog untouched so
+		// the picker never blanks on a transient gateway error or an
+		// unprovisioned account.
+		models = await applyClineModelAllowList(models);
 	}
 	return { providerId: id, models };
 }

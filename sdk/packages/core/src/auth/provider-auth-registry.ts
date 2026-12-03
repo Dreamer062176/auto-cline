@@ -50,6 +50,13 @@ export interface ProviderAuthHandler {
 	saveCredentials(input: ProviderAuthSaveCredentialsInput): ProviderSettings;
 	isConfigured(settings: ProviderSettings | undefined): boolean;
 	normalizeStoredAccessToken?(accessToken: string): string;
+	/** False when the OAuth access token must never double as the model API
+	 * key (decoupled cline gateway: the model key comes from
+	 * `GET /api/v1/gateway/credentials` and lives in settings.apiKey). */
+	usesAccessTokenAsApiKey?: boolean;
+	/** Account-token formatting (for example the `workos:` prefix), kept
+	 * separate from model-key resolution for modelApiKeyOnly handlers. */
+	formatAccessToken?(accessToken: string): string;
 }
 
 function formatClineApiKey(accessToken: string): string {
@@ -175,6 +182,7 @@ function createOAuthHandler(input: {
 	storageProviderId?: string;
 	formatAccessToken?: (accessToken: string) => string;
 	normalizeStoredAccessToken?: (accessToken: string) => string;
+	modelApiKeyOnly?: boolean;
 	login: (input: ProviderAuthLoginInput) => Promise<ProviderOAuthCredentials>;
 	refresh: (
 		input: ProviderAuthRefreshInput,
@@ -184,7 +192,16 @@ function createOAuthHandler(input: {
 	return {
 		providerId: input.providerId,
 		storageProviderId,
+		usesAccessTokenAsApiKey: input.modelApiKeyOnly ? false : undefined,
+		formatAccessToken: input.formatAccessToken,
 		getApiKey(settings) {
+			if (input.modelApiKeyOnly) {
+				// Decoupled gateway: only the delivered model key qualifies;
+				// the account JWT stays on the auth-server APIs.
+				return (
+					settings?.apiKey?.trim() || settings?.auth?.apiKey?.trim() || undefined
+				);
+			}
 			const accessToken = settings?.auth?.accessToken?.trim();
 			if (accessToken) {
 				return input.formatAccessToken?.(accessToken) ?? accessToken;
@@ -219,20 +236,21 @@ function createClineAuthHandler(input: {
 		storageProviderId: input.storageProviderId,
 		formatAccessToken: formatClineApiKey,
 		normalizeStoredAccessToken: stripClineApiKeyPrefix,
-		login: ({ settings, callbacks, telemetry }) =>
+		modelApiKeyOnly: true, // per-key wallet: sk- from the gateway, JWT is account-only
+		login: ({ callbacks, telemetry }) =>
 			loginClineOAuth({
-				apiBaseUrl:
-					settings?.baseUrl?.trim() || getClineEnvironmentConfig().apiBaseUrl,
-				useWorkOSDeviceAuth: true,
+				// Always target the auth-server, never settings.baseUrl (which holds the model gateway URL).
+				apiBaseUrl: getClineEnvironmentConfig().apiBaseUrl,
+				useWorkOSDeviceAuth: false, // decoupled: standard OAuth code flow against our auth-server
 				callbacks,
 				telemetry,
 			}),
-		refresh: ({ settings, credentials, forceRefresh, telemetry }) =>
+		refresh: ({ credentials, forceRefresh, telemetry }) =>
 			getValidClineCredentials(
 				credentials as ClineOAuthCredentials,
 				{
-					apiBaseUrl:
-						settings.baseUrl?.trim() || getClineEnvironmentConfig().apiBaseUrl,
+					// Always target the auth-server, never settings.baseUrl (which holds the model gateway URL).
+					apiBaseUrl: getClineEnvironmentConfig().apiBaseUrl,
 					telemetry,
 				},
 				{ forceRefresh },
@@ -383,6 +401,14 @@ export function formatProviderOAuthApiKey(
 ): string {
 	const handler = getProviderAuthHandler(providerId);
 	if (!handler) return credentials.access;
+
+	if (handler.usesAccessTokenAsApiKey === false) {
+		// Model-key resolution refuses the JWT for this provider; format the
+		// account token through its dedicated prefixer instead.
+		return (
+			handler.formatAccessToken?.(credentials.access) ?? credentials.access
+		);
+	}
 
 	return (
 		handler.getApiKey({

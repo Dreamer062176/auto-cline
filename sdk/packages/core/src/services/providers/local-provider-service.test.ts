@@ -2,7 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as LlmsModels from "@cline/llms";
-import { CLINE_DEFAULT_MODEL_ID } from "@cline/shared";
+import {
+	CLINE_DEFAULT_MODEL_ID,
+	getClineEnvironmentConfig,
+} from "@cline/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	FALLBACK_CLINE_RECOMMENDED_MODELS,
@@ -2028,7 +2031,9 @@ describe("models.json model overlays", () => {
 			const provider = await LlmsModels.getProvider("cline");
 			expect(provider).toMatchObject({
 				id: "cline",
-				baseUrl: "https://api.cline.bot/api/v1",
+				// The registered default is derived from the account base URL; real
+				// model traffic uses the baseUrl from gateway credentials instead.
+				baseUrl: `${getClineEnvironmentConfig().apiBaseUrl}/api/v1`,
 				defaultModelId:
 					LlmsModels.GENERATED_CLINE_RECOMMENDED_MODELS.free?.[0]?.id ??
 					CLINE_DEFAULT_MODEL_ID,
@@ -3033,7 +3038,9 @@ describe("listLocalProviders", () => {
 		expect(manager.read().providers["cline-pass"]).toBeUndefined();
 		expect(clinePass).toMatchObject({
 			enabled: true,
-			configured: true,
+			// Sign-in alone no longer counts as configured: the model key must
+			// come from gateway credentials, and none was injected here.
+			configured: false,
 			oauthAccessTokenPresent: true,
 		});
 	});

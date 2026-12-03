@@ -87,10 +87,11 @@ describe("RuntimeOAuthTokenManager", () => {
 		);
 	});
 
-	it("resolves ClinePass OAuth using Cline storage and WorkOS formatting", async () => {
+	it("resolves ClinePass via Cline storage; model key comes from the gateway apiKey", async () => {
 		const getProviderSettings = vi.fn().mockReturnValue({
 			provider: "cline",
 			baseUrl: "https://api.cline.test",
+			apiKey: "sk-gw-1",
 			auth: {
 				accessToken: "workos:access-old",
 				refreshToken: "refresh-old",
@@ -129,7 +130,7 @@ describe("RuntimeOAuthTokenManager", () => {
 			{ forceRefresh: false },
 		);
 		expect(result).toMatchObject({
-			apiKey: "workos:access-new",
+			apiKey: "sk-gw-1",
 			accountId: "acct-new",
 			refreshed: true,
 		});
@@ -145,6 +146,35 @@ describe("RuntimeOAuthTokenManager", () => {
 			}),
 			{ setLastUsed: false, tokenSource: "oauth" },
 		);
+	});
+
+	it("resolves cline to null when no gateway key exists; the JWT is not a model key", async () => {
+		const getProviderSettings = vi.fn().mockReturnValue({
+			provider: "cline",
+			auth: {
+				accessToken: "workos:access-old",
+				refreshToken: "refresh-old",
+				expiresAt: Date.now() + 60_000,
+				accountId: "acct-old",
+			},
+		});
+		getValidClineCredentials.mockResolvedValueOnce({
+			access: "access-old",
+			refresh: "refresh-old",
+			expires: Date.now() + 120_000,
+			accountId: "acct-old",
+		});
+		const manager = new RuntimeOAuthTokenManager({
+			providerSettingsManager: {
+				getFilePath: () => join(testDir, "providers.json"),
+				getProviderSettings,
+				saveProviderSettings: vi.fn(),
+			} as never,
+		});
+
+		await expect(
+			manager.resolveProviderApiKey({ providerId: "cline" }),
+		).resolves.toBeNull();
 	});
 
 	it("throws re-auth required when refresh returns null", async () => {
@@ -210,6 +240,7 @@ describe("RuntimeOAuthTokenManager", () => {
 		});
 		settings.saveProviderSettings({
 			provider: "cline",
+			apiKey: "sk-coord",
 			auth: {
 				accessToken: "old",
 				refreshToken: "single-use",
@@ -249,7 +280,7 @@ describe("RuntimeOAuthTokenManager", () => {
 		});
 		finish();
 		expect((await Promise.all([a, b])).map((result) => result?.apiKey)).toEqual(
-			["workos:new", "workos:new"],
+			["sk-coord", "sk-coord"],
 		);
 		expect(getValidClineCredentials.mock.calls[1][2]).toEqual({
 			forceRefresh: false,

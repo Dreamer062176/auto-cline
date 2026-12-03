@@ -1216,10 +1216,19 @@ describe("hub cloud credentials", () => {
 		"transient",
 		"reauth",
 	])("resolves %s credentials inside the daemon", async (mode) => {
+		// Cloud auth consumes the account JWT (auth.accessToken); the resolved
+		// model key from resolveProviderApiKey is a gateway sk- and must not
+		// be sent to the account API.
 		vi.spyOn(
 			ProviderSettingsManager.prototype,
 			"getProviderSettings",
-		).mockReturnValue({ provider: "cline", apiKey: "persisted-key" });
+		).mockReturnValue({
+			provider: "cline",
+			apiKey: "persisted-key",
+			auth: {
+				accessToken: mode === "refresh" ? "fresh-access" : "persisted-access",
+			},
+		});
 		const resolve = vi.spyOn(
 			RuntimeOAuthTokenManager.prototype,
 			"resolveProviderApiKey",
@@ -1240,8 +1249,8 @@ describe("hub cloud credentials", () => {
 			mode === "reauth"
 				? undefined
 				: mode === "refresh"
-					? "fresh-key"
-					: "persisted-key",
+					? "fresh-access"
+					: "persisted-access",
 		);
 	});
 
@@ -1279,13 +1288,14 @@ describe("hub cloud credentials", () => {
 			expect.objectContaining({ event: "user.auth_refresh_soft_failure" }),
 		);
 
-		// Signing in again writes new credentials, so the next poll refreshes.
+		// Signing in again writes new credentials, so the next poll refreshes;
+		// cloud auth then consumes the rotated account JWT from storage.
 		stored = {
 			provider: "cline",
 			auth: { accessToken: "new-access", refreshToken: "new-refresh" },
 		};
 		resolve.mockResolvedValue({ apiKey: "new-key" } as never);
-		expect(await getAuthToken()).toBe("new-key");
+		expect(await getAuthToken()).toBe("new-access");
 		expect(resolve).toHaveBeenCalledTimes(2);
 	});
 

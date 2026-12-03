@@ -6,14 +6,19 @@ import { setClineClientIdentity } from "@cline/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	applyClineFeaturedModels,
+	applyClineModelAllowList,
 	type ClineRecommendedModelsData,
 	FALLBACK_CLINE_RECOMMENDED_MODELS,
 	fetchClineRecommendedModels,
+	filterClineModelsByAllowList,
+	gateClineModelSelection,
 	getCachedClineRecommendedModels,
 	idSlug,
 	peekClineRecommendedModels,
+	resetClineModelAllowListResolverForTests,
 	resetClineRecommendedModelsCacheForTests,
 	resolveClineDefaultModelId,
+	setClineModelAllowListResolver,
 } from "./cline-recommended-models";
 import type { ModelInfo } from "./provider-settings";
 
@@ -632,5 +637,100 @@ describe("resolveClineDefaultModelId", () => {
 		expect(await resolveClineDefaultModelId({ fetchImpl })).toBe(
 			FALLBACK_CLINE_RECOMMENDED_MODELS.free[0]?.id,
 		);
+	});
+});
+
+describe("cline model allow-list (checklist item 7)", () => {
+	afterEach(() => resetClineModelAllowListResolverForTests());
+
+	it("filters by exact id, alias variant and slug, keeping authorized rows", () => {
+		const models = [
+			{ id: "anthropic/claude-opus-5", name: "Opus" },
+			// Vercel id vs an OpenRouter-alias gateway id must still match.
+			{ id: "z-ai/glm-5.2", name: "GLM" },
+			// Different vendor prefix, same slug -> matched by the slug fallback.
+			{ id: "cline-free/kat-coder-pro", name: "Kat" },
+			{ id: "openai/not-allowed", name: "Denied" },
+		];
+		const kept = filterClineModelsByAllowList(models, [
+			"anthropic/claude-opus-5",
+			"zai/glm-5.2",
+			"kwaipilot/kat-coder-pro",
+		]);
+		expect(kept.map((m) => m.id)).toEqual([
+			"anthropic/claude-opus-5",
+			"z-ai/glm-5.2",
+			"cline-free/kat-coder-pro",
+		]);
+	});
+
+	it("leaves the catalog untouched without a resolver or a non-ok status", async () => {
+		const models = [{ id: "a/b", name: "B" }];
+		// No resolver registered.
+		expect(await applyClineModelAllowList(models)).toBe(models);
+
+		for (const status of [
+			"models_empty",
+			"models_failed",
+			"models_unavailable",
+		] as const) {
+			setClineModelAllowListResolver(async () => ({ status, modelIds: ["x"] }));
+			expect(await applyClineModelAllowList(models)).toBe(models);
+		}
+	});
+
+	it("gates the list when the resolver reports an authoritative ok set", async () => {
+		setClineModelAllowListResolver(async () => ({
+			status: "ok",
+			modelIds: ["keep/one"],
+		}));
+		const kept = await applyClineModelAllowList([
+			{ id: "keep/one", name: "One" },
+			{ id: "drop/two", name: "Two" },
+		]);
+		expect(kept.map((m) => m.id)).toEqual(["keep/one"]);
+	});
+
+	it("treats a throwing resolver as a transient failure (no blanking)", async () => {
+		setClineModelAllowListResolver(async () => {
+			throw new Error("boom");
+		});
+		const models = [{ id: "a/b", name: "B" }];
+		expect(await applyClineModelAllowList(models)).toBe(models);
+	});
+
+	it("falls back only for a non-ok-gated cline selection (session gate)", async () => {
+		// Unregistered resolver / non-ok statuses never touch the choice.
+		expect(await gateClineModelSelection("cline", "a/b")).toEqual({
+			modelId: "a/b",
+			fellBack: false,
+		});
+		setClineModelAllowListResolver(async () => ({
+			status: "models_failed",
+			modelIds: [],
+		}));
+		expect(await gateClineModelSelection("cline", "a/b")).toEqual({
+			modelId: "a/b",
+			fellBack: false,
+		});
+		// Non-cline providers are never gated.
+		setClineModelAllowListResolver(async () => ({
+			status: "ok",
+			modelIds: ["x/y"],
+		}));
+		expect(await gateClineModelSelection("anthropic", "a/b")).toEqual({
+			modelId: "a/b",
+			fellBack: false,
+		});
+		// Authorized selection stays; a revoked one falls back to the first
+		// allowed id.
+		expect(await gateClineModelSelection("cline", "x/y")).toEqual({
+			modelId: "x/y",
+			fellBack: false,
+		});
+		expect(await gateClineModelSelection("cline-pass", "a/b")).toEqual({
+			modelId: "x/y",
+			fellBack: true,
+		});
 	});
 });

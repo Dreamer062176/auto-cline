@@ -26,6 +26,7 @@ import {
 	SessionSource,
 	splitCoreSessionConfig,
 	summarizeConversation,
+	gateClineModelSelection,
 	toProviderConfig,
 	trimMessagesBeforeUserRun,
 } from "@cline/core";
@@ -69,6 +70,7 @@ import {
 	sendEvent,
 } from "./context";
 import { isCloudAgentsEnabled } from "./feature-flags";
+import { describeGatewayState, syncGatewayCredentials } from "./gateway-service";
 import { readSessionManifest, sharedSessionDataDir } from "./paths";
 import { runPluginSlashCommand } from "./plugin-commands";
 import {
@@ -932,7 +934,7 @@ async function withRemoteProviderCredentials(
 	const manager = new ProviderSettingsManager();
 	const settings = manager.getProviderSettings(providerId);
 	if (!settings) return config;
-	const modelId = String(
+	let modelId = String(
 		config.model ?? config.modelId ?? settings.model ?? "",
 	).trim();
 	const explicitProviderConfig =
@@ -952,11 +954,37 @@ async function withRemoteProviderCredentials(
 			)
 			?.trim() ?? "";
 
-	const oauth = explicitApiKey
-		? null
-		: await new RuntimeOAuthTokenManager({
-				providerSettingsManager: manager,
-			}).resolveProviderApiKey({ providerId });
+	// Per-key wallet: the cline/cline-pass model key comes only from the
+	// gateway credentials service, which injects the sk- and its baseUrl into
+	// the provider entry. Resolve it up front so it takes precedence over the
+	// OAuth resolution (which no longer yields a model key for these
+	// providers after the credential split). Non-gateway providers keep the
+	// OAuth path unchanged.
+	const gatewayProvider = providerId === "cline" || providerId === "cline-pass";
+	const gateway = gatewayProvider
+		? await syncGatewayCredentials(manager)
+		: undefined;
+	const gatewayApiKey =
+		gateway?.bound && gateway.apiKey ? gateway.apiKey.trim() : "";
+	const gatewayBaseUrl =
+		gateway?.bound && gateway.baseUrl ? gateway.baseUrl.trim() : "";
+	// Model allow-list gate (#7): a saved selection the key can no longer
+	// request is switched to an authorized model before the config is built.
+	// Mirrors the picker filtering in getLocalProviderModels; a non-ok
+	// allow-list status is a no-op so the choice is never blanked.
+	if (gatewayProvider && modelId) {
+		const gated = await gateClineModelSelection(providerId, modelId);
+		if (gated.fellBack) {
+			modelId = gated.modelId;
+		}
+	}
+
+	const oauth =
+		explicitApiKey || gatewayProvider
+			? null
+			: await new RuntimeOAuthTokenManager({
+					providerSettingsManager: manager,
+				}).resolveProviderApiKey({ providerId });
 	// Refresh can replace access tokens, account IDs, and provider metadata.
 	const refreshedSettings = manager.getProviderSettings(providerId) ?? settings;
 	const storedConfig = {
@@ -965,26 +993,39 @@ async function withRemoteProviderCredentials(
 			{ includeKnownModels: false },
 		),
 	};
-	const apiKey =
-		explicitApiKey ||
-		oauth?.apiKey ||
-		resolveProviderApiKeyFromSettings(manager, providerId) ||
-		String(storedConfig.apiKey ?? "").trim();
+	const apiKey = gatewayProvider
+		? explicitApiKey || gatewayApiKey
+		: explicitApiKey ||
+			oauth?.apiKey ||
+			resolveProviderApiKeyFromSettings(manager, providerId) ||
+			String(storedConfig.apiKey ?? "").trim();
+	if (gatewayProvider && !apiKey) {
+		// Signed in but the wallet has not delivered a usable model key yet.
+		// Consume the shared UI state enum (#8) so the account view renders the
+		// specific reason (activating / migration / disabled / not configured)
+		// instead of a single generic message or an unauthenticated request.
+		const { message } = describeGatewayState(gateway);
+		throw new Error(
+			message || "模型凭据未就绪，请联系管理员完成开通或稍后重试。",
+		);
+	}
+	const resolvedBaseUrl =
+		gatewayBaseUrl || String(storedConfig.baseUrl ?? "").trim();
 	const providerConfig = {
 		...storedConfig,
 		...explicitProviderConfig,
 		providerId,
 		...(modelId ? { modelId } : {}),
 		...(apiKey ? { apiKey, accessToken: apiKey } : {}),
+		// The model must be reached at the gateway host, never the account host.
+		...(gatewayBaseUrl ? { baseUrl: gatewayBaseUrl } : {}),
 	};
 	delete providerConfig.refreshToken;
 
 	return {
 		...config,
 		...(apiKey ? { apiKey } : {}),
-		...(!config.baseUrl && storedConfig.baseUrl
-			? { baseUrl: storedConfig.baseUrl }
-			: {}),
+		...(!config.baseUrl && resolvedBaseUrl ? { baseUrl: resolvedBaseUrl } : {}),
 		...(!config.headers && storedConfig.headers
 			? { headers: storedConfig.headers }
 			: {}),
