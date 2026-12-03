@@ -64,6 +64,7 @@ import {
 import { humanizeCloudSessionError } from "@/lib/cloud-session-error";
 import { appendCappedCommandOutput } from "@/lib/command-output";
 import { desktopClient } from "@/lib/desktop-client";
+import { i18n, readReplyLanguage } from "@/lib/i18n";
 import { imageAttachmentMediaType } from "@/lib/image-attachments";
 import { formatRunError, HUB_INTERRUPTED_MESSAGE_KIND } from "@/lib/run-error";
 import {
@@ -2689,7 +2690,14 @@ export function useChatSession(environmentId: string) {
 		): Promise<string> => {
 			hydrationRequestIdRef.current += 1;
 			setIsHydratingSession(false);
-			const boundConfig = { ...validatedConfig, environmentId };
+			const replyLanguage = readReplyLanguage();
+			const boundConfig = {
+				...validatedConfig,
+				environmentId,
+				...(replyLanguage === "zh-CN" && !validatedConfig.responseLanguage
+					? { responseLanguage: "zh-CN" as const }
+					: {}),
+			};
 			const payload = await postSession({
 				action: "start",
 				config: boundConfig,
@@ -2819,8 +2827,11 @@ export function useChatSession(environmentId: string) {
 				manualCompactionSessionIdRef.current === activeSessionIdRef.current
 			) {
 				toast({
-					title:
-						"Compaction is in progress. Stop it before sending another message.",
+					title: i18n.t("compactionInProgress", {
+						ns: "chat",
+						defaultValue:
+							"Compaction is in progress. Stop it before sending another message.",
+					}),
 				});
 				return false;
 			}

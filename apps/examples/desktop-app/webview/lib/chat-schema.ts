@@ -27,6 +27,7 @@ export const ChatSessionConfigSchema = z.object({
 	mode: z.enum(["act", "plan"]).default("act"),
 	apiKey: z.string(),
 	systemPrompt: z.string().optional(),
+	responseLanguage: z.enum(["en", "zh-CN"]).optional(),
 	rules: z.string().optional(),
 	maxIterations: z.number().int().positive().optional(),
 	thinking: z.boolean().optional(),

@@ -1,3 +1,4 @@
+import { getClineEnvironmentConfig } from "@cline/shared/browser";
 import {
 	ArrowUpRight,
 	BadgeCheck,
@@ -13,6 +14,7 @@ import {
 	Zap,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -100,6 +102,28 @@ const TYPE_META: Record<MarketplaceTypeFilter, MarketplaceTypeMeta> = {
 		bg: "bg-emerald-500/12",
 	},
 };
+
+function useTypeMeta(): Record<MarketplaceTypeFilter, MarketplaceTypeMeta> {
+	const { t } = useTranslation("marketplace");
+	return useMemo(() => {
+		const translate = (type: MarketplaceTypeFilter): MarketplaceTypeMeta => {
+			const meta = TYPE_META[type];
+			return {
+				...meta,
+				label: t(`types.${type}.label`, { defaultValue: meta.label }),
+				plural: t(`types.${type}.plural`, { defaultValue: meta.plural }),
+				short: t(`types.${type}.short`, { defaultValue: meta.short }),
+				blurb: t(`types.${type}.blurb`, { defaultValue: meta.blurb }),
+			};
+		};
+		return {
+			skill: translate("skill"),
+			mcp: translate("mcp"),
+			plugin: translate("plugin"),
+			connector: translate("connector"),
+		};
+	}, [t]);
+}
 
 const CODE_FONT_STYLE: CSSProperties = {
 	fontFamily:
@@ -305,11 +329,16 @@ function actionLabelFor(
 	state: EntryActionState | undefined,
 	installed: boolean,
 	ready: boolean,
+	t: (key: string, options: { defaultValue: string }) => string,
 ): string {
-	if (!ready) return "Checking...";
-	if (state?.status === "installing") return "Installing...";
-	if (state?.status === "uninstalling") return "Uninstalling...";
-	return installed ? "Uninstall" : "Install";
+	if (!ready) return t("checking", { defaultValue: "Checking..." });
+	if (state?.status === "installing")
+		return t("installing", { defaultValue: "Installing..." });
+	if (state?.status === "uninstalling")
+		return t("uninstalling", { defaultValue: "Uninstalling..." });
+	return installed
+		? t("uninstall", { defaultValue: "Uninstall" })
+		: t("install", { defaultValue: "Install" });
 }
 
 function isBusy(state: EntryActionState | undefined): boolean {
@@ -323,13 +352,14 @@ function SectionHeader({
 	beta?: boolean;
 	meta: MarketplaceTypeMeta;
 }) {
+	const { t } = useTranslation("marketplace");
 	return (
 		<h2 className="flex min-w-0 items-center gap-2 px-2.5 pb-1.5 pt-1">
 			<MarketplaceTypeGlyph className="size-5 rounded-md" meta={meta} />
 			<span className="shrink-0 text-sm font-semibold text-foreground">
 				{meta.plural}
 			</span>
-			{beta ? <Badge>Beta</Badge> : null}
+			{beta ? <Badge>{t("beta", { defaultValue: "Beta" })}</Badge> : null}
 			<span className="ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground/80">
 				{meta.blurb}
 			</span>
@@ -389,7 +419,8 @@ function DetailPane({
 	onClose: () => void;
 	onSelectTag: (tag: string) => void;
 }) {
-	const meta = TYPE_META[entry.type];
+	const { t } = useTranslation("marketplace");
+	const meta = useTypeMeta()[entry.type];
 	const key = entryKey(entry);
 	const state = directory.actionStates.get(key);
 	const installed = directory.installedKeys.has(key);
@@ -421,7 +452,7 @@ function DetailPane({
 							{entry.verified ? (
 								<Badge className="border border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-300">
 									<BadgeCheck />
-									Verified
+									{t("verified", { defaultValue: "Verified" })}
 								</Badge>
 							) : null}
 							<MarketplaceTypePill meta={meta} />
@@ -443,7 +474,12 @@ function DetailPane({
 							>
 								{busy || !directory.installedReady ? <Spinner /> : null}
 								{installed && !busy ? <Trash2 className="size-4" /> : null}
-								{actionLabelFor(state, installed, directory.installedReady)}
+								{actionLabelFor(
+									state,
+									installed,
+									directory.installedReady,
+									t,
+								)}
 							</Button>
 							{learnMoreUrl ? (
 								<Button
@@ -453,7 +489,7 @@ function DetailPane({
 									variant="outline"
 								>
 									<Globe className="size-4" />
-									Learn more
+									{t("learnMore", { defaultValue: "Learn more" })}
 									<ArrowUpRight className="size-3.5 text-muted-foreground" />
 								</Button>
 							) : null}
@@ -472,7 +508,7 @@ function DetailPane({
 						) : null}
 					</div>
 					<Button
-						aria-label="Close details"
+						aria-label={t("closeDetails", { defaultValue: "Close details" })}
 						className="shrink-0 text-muted-foreground"
 						onClick={onClose}
 						size="icon"
@@ -491,7 +527,12 @@ function DetailPane({
 				>
 					<meta.icon className={cn("mt-0.5 size-4 shrink-0", meta.text)} />
 					<p className="text-foreground/80">
-						<span className={cn("font-medium", meta.text)}>{meta.label}.</span>{" "}
+						<span className={cn("font-medium", meta.text)}>
+							{t("typeLabelPeriod", {
+								label: meta.label,
+								defaultValue: "{{label}}.",
+							})}
+						</span>{" "}
 						{meta.blurb}
 					</p>
 				</div>
@@ -500,7 +541,7 @@ function DetailPane({
 					<div className="rounded-xl border bg-card p-4">
 						<MetaCell
 							icon={User}
-							label="Author"
+							label={t("author", { defaultValue: "Author" })}
 							onOpen={
 								entry.author.url
 									? () => void openExternalUrl(entry.author?.url as string)
@@ -512,7 +553,9 @@ function DetailPane({
 				) : null}
 
 				<section className="grid gap-2">
-					<h2 className="text-sm font-semibold text-foreground">About</h2>
+					<h2 className="text-sm font-semibold text-foreground">
+						{t("about", { defaultValue: "About" })}
+					</h2>
 					<p className="text-sm leading-6 text-muted-foreground">
 						{entry.description}
 					</p>
@@ -522,7 +565,10 @@ function DetailPane({
 								<button
 									key={tag}
 									onClick={() => onSelectTag(tag)}
-									title={`Filter by ${directory.tagLabels.get(tag) ?? tag}`}
+									title={t("filterByTag", {
+										tag: directory.tagLabels.get(tag) ?? tag,
+										defaultValue: "Filter by {{tag}}",
+									})}
 									type="button"
 								>
 									<Badge
@@ -540,7 +586,7 @@ function DetailPane({
 				{requiredEnv.length > 0 || optionalEnv.length > 0 ? (
 					<section className="grid gap-2">
 						<h2 className="text-sm font-semibold text-foreground">
-							Environment setup
+							{t("environmentSetup", { defaultValue: "Environment setup" })}
 						</h2>
 						<div className="grid gap-2">
 							{[...requiredEnv, ...optionalEnv].map((env) => (
@@ -553,7 +599,9 @@ function DetailPane({
 											{env.name}
 										</code>
 										<Badge variant="outline">
-											{env.required === false ? "Optional" : "Required"}
+											{env.required === false
+												? t("optional", { defaultValue: "Optional" })
+												: t("required", { defaultValue: "Required" })}
 										</Badge>
 									</div>
 									{env.description ? (
@@ -567,7 +615,7 @@ function DetailPane({
 											onClick={() => void openExternalUrl(env.url as string)}
 											type="button"
 										>
-											Get value
+											{t("getValue", { defaultValue: "Get value" })}
 											<ArrowUpRight className="size-3" />
 										</button>
 									) : null}
@@ -592,6 +640,8 @@ export function MarketplaceExplorerView({
 }: {
 	initialTypeFilter?: MarketplaceTypeFilter | null;
 }) {
+	const { t } = useTranslation("marketplace");
+	const typeMeta = useTypeMeta();
 	const directory = useMarketplaceDirectory();
 	const [query, setQuery] = useState("");
 	const [typeFilter, setTypeFilter] = useState<MarketplaceTypeFilter | null>(
@@ -670,9 +720,19 @@ export function MarketplaceExplorerView({
 		[typeAndQueryEntries, selectedTag],
 	);
 
+	// Eval add-on B: a decoupled build has no `/v1/mcp`, so keep MCP servers out
+	// of the combined marketplace (type chips and grouped sections alike).
+	const visibleTypes = useMemo(
+		() =>
+			getClineEnvironmentConfig().supportsMcpMarketplace
+				? MATURITY_ORDER
+				: MATURITY_ORDER.filter((type) => type !== "mcp"),
+		[],
+	);
+
 	const groups = useMemo(
 		() =>
-			MATURITY_ORDER.map((type) => ({
+			visibleTypes.map((type) => ({
 				type,
 				entries: filteredEntries
 					.filter((entry) => entry.type === type)
@@ -680,7 +740,7 @@ export function MarketplaceExplorerView({
 						(a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)),
 					),
 			})).filter((group) => group.entries.length > 0),
-		[filteredEntries],
+		[filteredEntries, visibleTypes],
 	);
 
 	// Resolved against the full catalog so an open panel stays open while the
@@ -715,10 +775,14 @@ export function MarketplaceExplorerView({
 					<div className="relative">
 						<Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 						<Input
-							aria-label="Search marketplace"
+							aria-label={t("searchMarketplace", {
+								defaultValue: "Search marketplace",
+							})}
 							className="h-9 pl-8"
 							onChange={(event) => setQuery(event.target.value)}
-							placeholder="Search marketplace"
+							placeholder={t("searchMarketplace", {
+								defaultValue: "Search marketplace",
+							})}
 							value={query}
 						/>
 					</div>
@@ -730,10 +794,10 @@ export function MarketplaceExplorerView({
 							type="button"
 							variant={typeFilter === null ? "default" : "outline"}
 						>
-							All
+							{t("all", { defaultValue: "All" })}
 						</Button>
-						{MATURITY_ORDER.map((type) => {
-							const meta = TYPE_META[type];
+						{visibleTypes.map((type) => {
+							const meta = typeMeta[type];
 							const active = typeFilter === type;
 							return (
 								<Button
@@ -771,10 +835,10 @@ export function MarketplaceExplorerView({
 								<Cable
 									className={cn(
 										"size-3.5",
-										typeFilter !== "connector" && TYPE_META.connector.text,
+										typeFilter !== "connector" && typeMeta.connector.text,
 									)}
 								/>
-								Connectors
+								{typeMeta.connector.plural}
 								<span className="text-[10px] opacity-70">
 									{connectorCount ?? "…"}
 								</span>
@@ -784,7 +848,9 @@ export function MarketplaceExplorerView({
 							<DropdownMenu>
 								<DropdownMenuTrigger asChild>
 									<Button
-										aria-label="Filter by category"
+										aria-label={t("filterByCategory", {
+											defaultValue: "Filter by category",
+										})}
 										className="ml-auto text-muted-foreground"
 										size="xs"
 										type="button"
@@ -792,7 +858,7 @@ export function MarketplaceExplorerView({
 									>
 										{selectedTag
 											? (directory.tagLabels.get(selectedTag) ?? selectedTag)
-											: "All categories"}
+											: t("allCategories", { defaultValue: "All categories" })}
 										<ChevronDown className="size-3.5" />
 									</Button>
 								</DropdownMenuTrigger>
@@ -804,7 +870,7 @@ export function MarketplaceExplorerView({
 										value={selectedTag ?? ""}
 									>
 										<DropdownMenuRadioItem value="">
-											All categories
+											{t("allCategories", { defaultValue: "All categories" })}
 										</DropdownMenuRadioItem>
 										{visibleTags.map((tag) => (
 											<DropdownMenuRadioItem key={tag.id} value={tag.id}>
@@ -825,7 +891,9 @@ export function MarketplaceExplorerView({
 						{typeFilter !== "connector" && directory.loading ? (
 							<p className="flex items-center justify-center p-6 text-sm text-muted-foreground">
 								<Spinner className="mr-2" />
-								Loading marketplace...
+								{t("loadingMarketplace", {
+									defaultValue: "Loading marketplace...",
+								})}
 							</p>
 						) : null}
 						{typeFilter !== "connector" && directory.errorMessage ? (
@@ -834,7 +902,7 @@ export function MarketplaceExplorerView({
 							</p>
 						) : null}
 						{groups.map((group) => {
-							const meta = TYPE_META[group.type];
+							const meta = typeMeta[group.type];
 							return (
 								<div className="grid gap-0.5" key={group.type}>
 									<SectionHeader meta={meta} />
@@ -865,12 +933,17 @@ export function MarketplaceExplorerView({
 						!directory.loading &&
 						!directory.errorMessage ? (
 							<p className="px-3 py-6 text-center text-sm text-muted-foreground">
-								No entries match the current filters.
+								{t("noEntriesMatch", {
+									defaultValue: "No entries match the current filters.",
+								})}
 							</p>
 						) : null}
 						{showConnectors ? (
-							<section className="grid gap-0.5" aria-label="Connectors">
-								<SectionHeader beta meta={TYPE_META.connector} />
+							<section
+								className="grid gap-0.5"
+								aria-label={typeMeta.connector.plural}
+							>
+								<SectionHeader beta meta={typeMeta.connector} />
 								<ComposioConnectorsView
 									appendOnScroll
 									searchQuery={query}
@@ -887,7 +960,7 @@ export function MarketplaceExplorerView({
 													slug={entry.slug}
 												/>
 											}
-											meta={TYPE_META.connector}
+											meta={typeMeta.connector}
 											showType={showTypePills}
 											installed={status === "connected"}
 											selected={selected}

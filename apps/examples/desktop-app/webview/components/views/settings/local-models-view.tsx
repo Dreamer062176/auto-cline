@@ -17,6 +17,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -68,6 +69,11 @@ import { PageFrame, PageHeader } from "../page-layout";
 import { InUseBadge } from "./in-use-badge";
 import { LocalModelDetailsDialog } from "./local-model-details-dialog";
 import { LocalRuntimeSetup } from "./local-runtime-setup";
+
+type SettingsT = (
+	key: string,
+	options?: { defaultValue: string; [key: string]: unknown },
+) => string;
 
 type ModelAction = "using" | "loading" | "unloading" | "deleting";
 type InstalledModel = LocalModelsStatus["installed"][number];
@@ -126,42 +132,104 @@ function readChatSelection(): { provider: string; model?: string } {
 	};
 }
 
-function describeHardware(hardware: LocalHardwareInfo): string {
+function describeHardware(hardware: LocalHardwareInfo, t: SettingsT): string {
 	const memory = `${Math.round(hardware.totalMemoryGb)} GB`;
 	if (hardware.unifiedMemory) {
-		return `${hardware.cpuModel} · ${memory} unified memory`;
+		return t("localHardwareUnified", {
+			defaultValue: "{{cpu}} · {{memory}} unified memory",
+			cpu: hardware.cpuModel,
+			memory,
+		});
 	}
 	if (hardware.gpus.length > 0) {
 		const gpus = hardware.gpus
 			.map((gpu) => `${gpu.name} (${Math.round(gpu.memoryGb)} GB)`)
 			.join(", ");
-		return `${gpus} · ${memory} RAM`;
+		return t("localHardwareGpu", {
+			defaultValue: "{{gpus}} · {{memory}} RAM",
+			gpus,
+			memory,
+		});
 	}
-	return `${hardware.cpuModel} · ${memory} RAM · No supported GPU detected`;
+	return t("localHardwareNoGpu", {
+		defaultValue:
+			"{{cpu}} · {{memory}} RAM · No supported GPU detected",
+		cpu: hardware.cpuModel,
+		memory,
+	});
 }
 
-function describeRunning(running: RunningModel) {
+function describeLoaded(running: RunningModel, t: SettingsT): string {
 	const placement = describeModelPlacement(running);
+	if (!placement) return t("localLoaded", { defaultValue: "Loaded" });
+	if (placement === "on CPU") {
+		return t("localLoadedOnCpu", { defaultValue: "Loaded on CPU" });
+	}
+	if (placement === "on GPU") {
+		return t("localLoadedOnGpu", { defaultValue: "Loaded on GPU" });
+	}
+	const percent = /^(\d+)% on GPU$/.exec(placement);
+	if (percent) {
+		return t("localLoadedPercentGpu", {
+			defaultValue: "Loaded {{percent}}% on GPU",
+			percent: percent[1],
+		});
+	}
+	return t("localLoadedPlacement", {
+		defaultValue: "Loaded {{placement}}",
+		placement,
+	});
+}
+
+function describeUnload(expiresAtMs: number | undefined, t: SettingsT): string {
+	const unload = describeUnloadTime(expiresAtMs);
+	if (!unload) return "";
+	if (unload === "stays loaded until unloaded") {
+		return t("localStaysLoaded", {
+			defaultValue: "stays loaded until unloaded",
+		});
+	}
+	const prefix = "unloads at ";
+	const suffix = " if idle";
+	if (unload.startsWith(prefix) && unload.endsWith(suffix)) {
+		return t("localUnloadsAt", {
+			defaultValue: "unloads at {{time}} if idle",
+			time: unload.slice(prefix.length, -suffix.length),
+		});
+	}
+	return unload;
+}
+
+function describeRunning(running: RunningModel, t: SettingsT) {
 	return [
-		placement ? `Loaded ${placement}` : "Loaded",
+		describeLoaded(running, t),
 		formatMemory(running.sizeBytes),
 		running.contextLength > 0 ? formatContext(running.contextLength) : "",
-		describeUnloadTime(running.expiresAtMs) ?? "",
+		describeUnload(running.expiresAtMs, t),
 	]
 		.filter(Boolean)
 		.join(" · ");
 }
 
-function describeInstalled(model: InstalledModel) {
+function describeInstalled(model: InstalledModel, t: SettingsT) {
 	return [
 		formatGb(model.sizeBytes),
 		model.parameterSize,
 		model.quantization,
 		...model.capabilities
-			.map((capability) => CAPABILITY_LABELS[capability])
+			.map((capability) =>
+				CAPABILITY_LABELS[capability]
+					? t(`localCapability.${capability}`, {
+							defaultValue: CAPABILITY_LABELS[capability],
+						})
+					: "",
+			)
 			.filter(Boolean),
 		model.contextLength > 0
-			? `up to ${formatContext(model.contextLength)}`
+			? t("localUpToContext", {
+					defaultValue: "up to {{context}}",
+					context: formatContext(model.contextLength),
+				})
 			: "",
 	]
 		.filter(Boolean)
@@ -192,6 +260,7 @@ function StorageBar({
 	modelsBytes: number;
 	disk: NonNullable<LocalModelsStatus["disk"]>;
 }) {
+	const { t } = useTranslation("settings");
 	const percent = (bytes: number) =>
 		`${Math.max(0, Math.min(100, (bytes / disk.totalBytes) * 100))}%`;
 	const otherBytes = Math.max(
@@ -210,15 +279,24 @@ function StorageBar({
 			<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
 				<span className="flex items-center gap-1.5">
 					<span className="inline-block size-2 rounded-full bg-primary" />
-					Models {formatGb(modelsBytes)}
+					{t("localStorageModels", {
+						defaultValue: "Models {{size}}",
+						size: formatGb(modelsBytes),
+					})}
 				</span>
 				<span className="flex items-center gap-1.5">
 					<span className="inline-block size-2 rounded-full bg-muted-foreground/30" />
-					Other files {formatGb(otherBytes)}
+					{t("localStorageOther", {
+						defaultValue: "Other files {{size}}",
+						size: formatGb(otherBytes),
+					})}
 				</span>
 				<span className="flex items-center gap-1.5">
 					<span className="inline-block size-2 rounded-full border bg-muted" />
-					Free {formatGb(disk.freeBytes)}
+					{t("localStorageFree", {
+						defaultValue: "Free {{size}}",
+						size: formatGb(disk.freeBytes),
+					})}
 				</span>
 			</div>
 		</div>
@@ -234,11 +312,16 @@ function RuntimePicker({
 	runtimes: LocalModelsStatus["runtimes"] | undefined;
 	onChange: (runtime: LocalRuntime) => void;
 }) {
+	const { t } = useTranslation("settings");
 	return (
 		<div>
-			<SectionHeading title="Run models with" />
+			<SectionHeading
+				title={t("localRunModelsWith", { defaultValue: "Run models with" })}
+			/>
 			<RadioGroup
-				aria-label="Local model runtime"
+				aria-label={t("localModelRuntime", {
+					defaultValue: "Local model runtime",
+				})}
 				className="sm:grid-cols-2"
 				onValueChange={(next) => {
 					if (isLocalRuntime(next)) onChange(next);
@@ -276,15 +359,21 @@ function RuntimePicker({
 												)}
 											/>
 											{summary.reachable
-												? "Running"
+												? t("localRunning", { defaultValue: "Running" })
 												: summary.installed
-													? "Not running"
-													: "Not installed"}
+													? t("localNotRunning", {
+															defaultValue: "Not running",
+														})
+													: t("localRuntimeNotInstalled", {
+															defaultValue: "Not installed",
+														})}
 										</span>
 									) : null}
 								</span>
 								<span className="text-xs text-muted-foreground">
-									{RUNTIME_BLURBS[runtime]}
+									{t(`localRuntimeBlurb.${runtime}`, {
+										defaultValue: RUNTIME_BLURBS[runtime],
+									})}
 								</span>
 							</span>
 						</label>
@@ -296,6 +385,7 @@ function RuntimePicker({
 }
 
 export function LocalModelsContent() {
+	const { t } = useTranslation("settings");
 	const [runtime, setRuntime] = useState(readPreferredRuntime);
 	const runtimeRef = useRef(runtime);
 	const refreshGenerationRef = useRef(0);
@@ -423,7 +513,11 @@ export function LocalModelsContent() {
 		await refresh();
 		if (!started) {
 			throw new Error(
-				`${runtimeName} didn't respond in time. Try opening it yourself.`,
+				t("localRuntimeNoResponse", {
+					defaultValue:
+						"{{name}} didn't respond in time. Try opening it yourself.",
+					name: runtimeName,
+				}),
 			);
 		}
 	};
@@ -592,56 +686,75 @@ export function LocalModelsContent() {
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-sm font-semibold text-foreground">{title}</span>
 					{section === "recommended" && entry && entry === recommended ? (
-						<Badge>Recommended for you</Badge>
+						<Badge>
+							{t("localRecommendedForYou", {
+								defaultValue: "Recommended for you",
+							})}
+						</Badge>
 					) : null}
 					{isActive ? (
 						<Badge
 							className="border-emerald-400/50 text-emerald-600 dark:text-emerald-400"
 							variant="outline"
 						>
-							In use
+							{t("localInUse", { defaultValue: "In use" })}
 						</Badge>
 					) : null}
 					{section === "recommended" && installedModel ? (
-						<Badge variant="outline">Downloaded</Badge>
+						<Badge variant="outline">
+							{t("localDownloaded", { defaultValue: "Downloaded" })}
+						</Badge>
 					) : null}
 					{section === "recommended"
 						? entry?.tags.map((tag) => (
 								<Badge key={tag} variant="muted">
-									{tag}
+									{t(`localTag.${tag}`, { defaultValue: tag })}
 								</Badge>
 							))
 						: null}
 				</div>
 				{section === "recommended" && entry ? (
-					<p className="text-sm text-muted-foreground">{entry.description}</p>
+					<p className="text-sm text-muted-foreground">
+						{t(
+							`localModelDescription.${entry.ids.ollama.replace(/[^a-zA-Z0-9]+/g, "_")}`,
+							{ defaultValue: entry.description },
+						)}
+					</p>
 				) : null}
 				<p className="text-xs text-muted-foreground">
 					{details}
 					{fit ? (
 						<span className={FIT_LABELS[fit].className}>
 							{" "}
-							· {FIT_LABELS[fit].text}
+							·{" "}
+							{t(`localFit.${fit}`, { defaultValue: FIT_LABELS[fit].text })}
 						</span>
 					) : null}
 				</p>
 				{runningModel ? (
 					<p className="flex items-center gap-1.5 text-xs text-foreground">
 						<span className="inline-block size-2 rounded-full bg-emerald-500" />
-						{describeRunning(runningModel)}
+						{describeRunning(runningModel, t)}
 					</p>
 				) : null}
 				{pull ? (
 					<div className="flex max-w-md flex-col gap-1">
 						<Progress
-							aria-label={`Downloading ${name}`}
+							aria-label={t("localDownloadingName", {
+								defaultValue: "Downloading {{name}}",
+								name,
+							})}
 							className="h-1.5"
 							value={pullPercent}
 						/>
 						<div className="flex justify-between gap-2 text-xs text-muted-foreground">
 							<span className="truncate">
 								{pull.total > 0
-									? `Downloading ${formatGb(pull.completed)} of ${formatGb(pull.total)}`
+									? t("localDownloadingProgress", {
+											defaultValue: "Downloading {{done}} of {{total}}",
+											done: formatGb(pull.completed),
+											total: formatGb(pull.total),
+										})
 									: pull.status}
 							</span>
 							{pull.total > 0 ? <span>{Math.floor(pullPercent)}%</span> : null}
@@ -663,12 +776,20 @@ export function LocalModelsContent() {
 							variant={fit === "too-large" ? "outline" : "default"}
 						>
 							<Download />
-							Download{entry ? ` (${entry.sizeGb} GB)` : ""}
+							{entry
+								? t("localDownloadSize", {
+										defaultValue: "Download ({{size}} GB)",
+										size: entry.sizeGb,
+									})
+								: t("localDownload", { defaultValue: "Download" })}
 						</Button>
 					) : null}
 					{!installedModel && !pull && notEnoughDisk && disk ? (
 						<span className="text-xs text-destructive">
-							Not enough disk space ({formatGb(disk.freeBytes)} free)
+							{t("localNotEnoughDisk", {
+								defaultValue: "Not enough disk space ({{free}} free)",
+								free: formatGb(disk.freeBytes),
+							})}
 						</span>
 					) : null}
 					{pull && LOCAL_RUNTIMES[shownRuntime].canCancelDownloads ? (
@@ -684,7 +805,7 @@ export function LocalModelsContent() {
 							variant="outline"
 						>
 							<X />
-							Cancel
+							{t("cancel", { defaultValue: "Cancel" })}
 						</Button>
 					) : null}
 					{installedModel && showRunControls && !isActive ? (
@@ -700,7 +821,7 @@ export function LocalModelsContent() {
 							type="button"
 						>
 							{action === "using" ? <Loader2 className="animate-spin" /> : null}
-							Use with Cline
+							{t("localUseWithCline", { defaultValue: "Use with Cline" })}
 						</Button>
 					) : null}
 					{installedModel && showRunControls && !runningModel ? (
@@ -720,7 +841,9 @@ export function LocalModelsContent() {
 							) : (
 								<Play />
 							)}
-							{action === "loading" ? "Loading…" : "Load"}
+							{action === "loading"
+								? t("localLoading", { defaultValue: "Loading…" })
+								: t("localLoad", { defaultValue: "Load" })}
 						</Button>
 					) : null}
 					{runningModel && showRunControls ? (
@@ -736,7 +859,7 @@ export function LocalModelsContent() {
 							) : (
 								<Square />
 							)}
-							Unload
+							{t("localUnload", { defaultValue: "Unload" })}
 						</Button>
 					) : null}
 					{installedModel ? (
@@ -747,7 +870,7 @@ export function LocalModelsContent() {
 							variant="ghost"
 						>
 							<SlidersHorizontal />
-							Details
+							{t("localDetails", { defaultValue: "Details" })}
 						</Button>
 					) : null}
 					{installedModel && section === "downloaded" ? (
@@ -758,7 +881,11 @@ export function LocalModelsContent() {
 							title={
 								installedModel.deletable
 									? undefined
-									: `Cline can only delete LM Studio Hub models with one variant, on this computer. Remove this one in ${runtimeName}.`
+									: t("localDeleteUnsupported", {
+											defaultValue:
+												"Cline can only delete LM Studio Hub models with one variant, on this computer. Remove this one in {{name}}.",
+											name: runtimeName,
+										})
 							}
 							type="button"
 							variant="ghost"
@@ -768,7 +895,7 @@ export function LocalModelsContent() {
 							) : (
 								<Trash2 />
 							)}
-							Delete
+							{t("delete", { defaultValue: "Delete" })}
 						</Button>
 					) : null}
 				</div>
@@ -784,29 +911,42 @@ export function LocalModelsContent() {
 			<PageHeader
 				description={
 					<>
-						Run models on your own machine with Ollama or LM Studio. Download
-						one, then click{" "}
-						<span className="font-medium text-foreground">Use with Cline</span>{" "}
-						to switch Cline to it with the right settings.
+						{t("localModelsLead", {
+							defaultValue:
+								"Run models on your own machine with Ollama or LM Studio. Download one, then click",
+						})}{" "}
+						<span className="font-medium text-foreground">
+							{t("localUseWithCline", { defaultValue: "Use with Cline" })}
+						</span>{" "}
+						{t("localModelsLeadTail", {
+							defaultValue: "to switch Cline to it with the right settings.",
+						})}
 					</>
 				}
 				meta={<InUseBadge section="Local Models" />}
-				title="Local Models"
+				title={t("localModelsTitle", { defaultValue: "Local Models" })}
 			/>
 			<section className="flex max-w-3xl flex-col gap-6">
 				{hardware ? (
 					<div className="flex flex-col gap-1 rounded-lg border bg-card px-4 py-3">
 						<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-							Your machine
+							{t("localYourMachine", { defaultValue: "Your machine" })}
 						</span>
 						<span className="text-sm text-foreground">
-							{describeHardware(hardware)}
+							{describeHardware(hardware, t)}
 						</span>
 						{budget ? (
 							<span className="text-xs text-muted-foreground">
 								{budget.gpuGb > 0
-									? `Models needing up to ~${Math.floor(budget.gpuGb)} GB run fully on the GPU.`
-									: "Without a supported GPU, models run on the CPU and respond slowly."}
+									? t("localGpuBudget", {
+											defaultValue:
+												"Models needing up to ~{{size}} GB run fully on the GPU.",
+											size: Math.floor(budget.gpuGb),
+										})
+									: t("localNoGpuBudget", {
+											defaultValue:
+												"Without a supported GPU, models run on the CPU and respond slowly.",
+										})}
 							</span>
 						) : null}
 					</div>
@@ -832,10 +972,16 @@ export function LocalModelsContent() {
 						<SectionHeading
 							aside={
 								machineMemoryBytes > 0
-									? `${formatMemory(loadedBytes)} of ${formatMemory(machineMemoryBytes)} memory`
+									? t("localMemoryOf", {
+											defaultValue: "{{used}} of {{total}} memory",
+											used: formatMemory(loadedBytes),
+											total: formatMemory(machineMemoryBytes),
+										})
 									: undefined
 							}
-							title="Loaded in memory"
+							title={t("localLoadedInMemory", {
+								defaultValue: "Loaded in memory",
+							})}
 						/>
 						<div className="overflow-hidden rounded-lg border">
 							{[...running.entries()].map(([name, model]) => (
@@ -854,19 +1000,22 @@ export function LocalModelsContent() {
 													className="border-emerald-400/50 text-emerald-600 dark:text-emerald-400"
 													variant="outline"
 												>
-													In use
+													{t("localInUse", { defaultValue: "In use" })}
 												</Badge>
 											) : null}
 										</div>
 										{machineMemoryBytes > 0 ? (
 											<Progress
-												aria-label={`${name} memory use`}
+												aria-label={t("localMemoryUse", {
+													defaultValue: "{{name}} memory use",
+													name,
+												})}
 												className="h-1.5 max-w-md"
 												value={(model.sizeBytes / machineMemoryBytes) * 100}
 											/>
 										) : null}
 										<span className="text-xs text-muted-foreground">
-											{describeRunning(model)}
+											{describeRunning(model, t)}
 										</span>
 										{errors[name] ? (
 											<span className="text-xs text-destructive" role="alert">
@@ -886,7 +1035,7 @@ export function LocalModelsContent() {
 										) : (
 											<Square />
 										)}
-										Unload
+										{t("localUnload", { defaultValue: "Unload" })}
 									</Button>
 								</div>
 							))}
@@ -895,14 +1044,25 @@ export function LocalModelsContent() {
 				) : null}
 
 				<div>
-					<SectionHeading title="Recommended models" />
+					<SectionHeading
+						title={t("localRecommendedModels", {
+							defaultValue: "Recommended models",
+						})}
+					/>
 					<div className="overflow-hidden rounded-lg border">
 						{LOCAL_MODEL_CATALOG.map((entry) =>
 							renderModelRow(entry.ids[shownRuntime], {
 								title: entry.name,
 								entry,
 								section: "recommended",
-								details: `${entry.ids[shownRuntime]} · ${entry.sizeGb} GB download · needs ~${entry.memoryGb} GB memory · ${formatContext(entry.contextWindow)}`,
+								details: t("localCatalogDetails", {
+									defaultValue:
+										"{{id}} · {{size}} GB download · needs ~{{memory}} GB memory · {{context}}",
+									id: entry.ids[shownRuntime],
+									size: entry.sizeGb,
+									memory: entry.memoryGb,
+									context: formatContext(entry.contextWindow),
+								}),
 							}),
 						)}
 					</div>
@@ -911,8 +1071,22 @@ export function LocalModelsContent() {
 				{installedBySize.length > 0 ? (
 					<div>
 						<SectionHeading
-							aside={`${installedBySize.length} ${installedBySize.length === 1 ? "model" : "models"} · ${formatGb(modelsBytes)}`}
-							title="Downloaded models"
+							aside={
+								installedBySize.length === 1
+									? t("localDownloadedAsideOne", {
+											defaultValue: "{{count}} model · {{size}}",
+											count: installedBySize.length,
+											size: formatGb(modelsBytes),
+										})
+									: t("localDownloadedAsideMany", {
+											defaultValue: "{{count}} models · {{size}}",
+											count: installedBySize.length,
+											size: formatGb(modelsBytes),
+										})
+							}
+							title={t("localDownloadedModels", {
+								defaultValue: "Downloaded models",
+							})}
 						/>
 						{disk ? <StorageBar disk={disk} modelsBytes={modelsBytes} /> : null}
 						<div className="overflow-hidden rounded-lg border">
@@ -925,8 +1099,12 @@ export function LocalModelsContent() {
 									section: "downloaded",
 									details:
 										catalogEntryFor(name) || model.displayName
-											? `${model.name} · ${describeInstalled(model)}`
-											: describeInstalled(model),
+											? t("localInstalledNamed", {
+													defaultValue: "{{name}} · {{details}}",
+													name: model.name,
+													details: describeInstalled(model, t),
+												})
+											: describeInstalled(model, t),
 								}),
 							)}
 						</div>
@@ -934,22 +1112,20 @@ export function LocalModelsContent() {
 				) : null}
 
 				<p className="text-xs text-muted-foreground">
-					{shownRuntime === "ollama" ? (
-						<>
-							Models loaded here stay in memory until you unload them. A model
-							Ollama loads on its own, when a message arrives for it, is
-							unloaded after a few minutes idle (configurable with{" "}
-							<code>OLLAMA_KEEP_ALIVE</code>).
-						</>
-					) : (
-						<>
-							Models loaded here stay in memory until you unload them. A model
-							LM Studio loads on its own, when a message arrives for it, uses LM
-							Studio's default context length and is unloaded after an hour
-							idle.
-						</>
-					)}{" "}
-					The server URL can be changed under Provider → BYOK → {runtimeName}.
+					{shownRuntime === "ollama"
+						? t("localOllamaKeepAlive", {
+								defaultValue:
+									"Models loaded here stay in memory until you unload them. A model Ollama loads on its own, when a message arrives for it, is unloaded after a few minutes idle (configurable with OLLAMA_KEEP_ALIVE).",
+							})
+						: t("localLmStudioKeepAlive", {
+								defaultValue:
+									"Models loaded here stay in memory until you unload them. A model LM Studio loads on its own, when a message arrives for it, uses LM Studio's default context length and is unloaded after an hour idle.",
+							})}{" "}
+					{t("localServerUrlHint", {
+						defaultValue:
+							"The server URL can be changed under Provider → BYOK → {{name}}.",
+						name: runtimeName,
+					})}
 				</p>
 			</section>
 
@@ -974,17 +1150,30 @@ export function LocalModelsContent() {
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete {pendingDelete?.name}?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{t("localDeleteTitle", {
+								defaultValue: "Delete {{name}}?",
+								name: pendingDelete?.name ?? "",
+							})}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
-							This frees {formatGb(pendingDelete?.sizeBytes ?? 0)} on your disk.
-							You can download it again anytime.
+							{t("localDeleteBody", {
+								defaultValue:
+									"This frees {{size}} on your disk. You can download it again anytime.",
+								size: formatGb(pendingDelete?.sizeBytes ?? 0),
+							})}
 							{deleteName === activeModel
-								? " Cline is set to use this model, so pick another one before your next message."
+								? t("localDeleteActive", {
+										defaultValue:
+											" Cline is set to use this model, so pick another one before your next message.",
+									})
 								: ""}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogCancel>
+							{t("cancel", { defaultValue: "Cancel" })}
+						</AlertDialogCancel>
 						<AlertDialogAction
 							className="bg-destructive text-white hover:bg-destructive/90"
 							onClick={() => {
@@ -999,7 +1188,7 @@ export function LocalModelsContent() {
 								}
 							}}
 						>
-							Delete
+							{t("delete", { defaultValue: "Delete" })}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

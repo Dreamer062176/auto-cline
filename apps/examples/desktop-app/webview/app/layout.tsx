@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { DesktopErrorTelemetry } from "@/components/desktop-error-telemetry";
 import { NativeShell } from "@/components/native-shell";
 import { Toaster } from "@/components/ui/toaster";
+import { AppProviders } from "@/app/providers";
 import { APP_FONT_SIZE_BOOTSTRAP_SCRIPT } from "@/lib/app-font-size";
+import { UI_LANGUAGE_BOOTSTRAP_SCRIPT } from "@/lib/i18n";
 import { HUB_THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-	title: "Cline",
-	description: "Build software with Cline.",
+	title: "Solis",
+	description: "Build software with Solis.",
 	icons: {
 		icon: [
 			{
@@ -53,12 +55,19 @@ export default function RootLayout({
 					dangerouslySetInnerHTML={{ __html: HUB_THEME_BOOTSTRAP_SCRIPT }}
 					id="cline-hub-theme-bootstrap"
 				/>
+				<script
+					// biome-ignore lint/security/noDangerouslySetInnerHtml: static bootstrap must run before the first paint
+					dangerouslySetInnerHTML={{ __html: UI_LANGUAGE_BOOTSTRAP_SCRIPT }}
+					id="cline-ui-language-bootstrap"
+				/>
 			</head>
 			<body className="h-full min-h-screen font-sans antialiased">
-				<DesktopErrorTelemetry />
-				<NativeShell />
-				{children}
-				<Toaster />
+				<AppProviders>
+					<DesktopErrorTelemetry />
+					<NativeShell />
+					{children}
+					<Toaster />
+				</AppProviders>
 			</body>
 		</html>
 	);

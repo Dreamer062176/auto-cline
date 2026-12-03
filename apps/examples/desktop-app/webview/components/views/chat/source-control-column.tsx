@@ -12,6 +12,7 @@ import {
 	Undo2,
 } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
 	type CommitFile,
 	type SourceControlAction,
@@ -81,6 +82,7 @@ export function SourceControlColumn({
 	onOpenCommitFile,
 	selectedCommitFile,
 }: SourceControlColumnProps) {
+	const { t } = useTranslation("chat");
 	const [expandedCommits, setExpandedCommits] = useState<Set<string>>(
 		() => new Set(),
 	);
@@ -126,9 +128,13 @@ export function SourceControlColumn({
 			<div className="flex flex-1 flex-col items-center justify-center gap-1 p-6 text-center text-xs text-muted-foreground">
 				<GitBranch className="mb-1 size-4" />
 				<span className="font-medium text-foreground">
-					Not a git repository
+					{t("notAGitRepository", { defaultValue: "Not a git repository" })}
 				</span>
-				<span>Initialize one to track changes here.</span>
+				<span>
+					{t("initializeGit", {
+						defaultValue: "Initialize one to track changes here.",
+					})}
+				</span>
 			</div>
 		);
 	}
@@ -146,7 +152,8 @@ export function SourceControlColumn({
 				) : null}
 				{!state && loading ? (
 					<div className="flex items-center gap-2 px-2 py-2 text-[11px] text-muted-foreground">
-						<Loader2 className="size-3 animate-spin" /> Reading repository...
+						<Loader2 className="size-3 animate-spin" />{" "}
+						{t("readingRepository", { defaultValue: "Reading repository..." })}
 					</div>
 				) : null}
 				{state ? (
@@ -156,7 +163,7 @@ export function SourceControlColumn({
 								staged.length > 0 ? (
 									<RowAction
 										disabled={busy}
-										label="Unstage all"
+										label={t("unstageAll", { defaultValue: "Unstage all" })}
 										onClick={() =>
 											void onAction({
 												type: "unstage",
@@ -169,7 +176,7 @@ export function SourceControlColumn({
 								) : null
 							}
 							count={staged.length}
-							label="Staged changes"
+							label={t("stagedChanges", { defaultValue: "Staged changes" })}
 							onToggle={() => setStagedOpen((open) => !open)}
 							open={stagedOpen}
 						>
@@ -178,7 +185,10 @@ export function SourceControlColumn({
 									actions={
 										<RowAction
 											disabled={busy}
-											label={`Unstage ${file.path}`}
+											label={t("unstageFile", {
+												path: file.path,
+												defaultValue: "Unstage {{path}}",
+											})}
 											onClick={() =>
 												void onAction({
 													type: "unstage",
@@ -205,14 +215,16 @@ export function SourceControlColumn({
 									<>
 										<RowAction
 											disabled={busy}
-											label="Discard all changes"
+											label={t("discardAllChanges", {
+												defaultValue: "Discard all changes",
+											})}
 											onClick={() => onRequestDiscard(changes)}
 										>
 											<Undo2 className="size-3" />
 										</RowAction>
 										<RowAction
 											disabled={busy}
-											label="Stage all"
+											label={t("stageAll", { defaultValue: "Stage all" })}
 											onClick={() =>
 												void onAction({
 													type: "stage",
@@ -228,10 +240,12 @@ export function SourceControlColumn({
 							count={changes.length}
 							empty={
 								staged.length === 0
-									? "No changes in the working tree"
+									? t("noWorkingTreeChanges", {
+											defaultValue: "No changes in the working tree",
+										})
 									: undefined
 							}
-							label="Changes"
+							label={t("changes", { defaultValue: "Changes" })}
 							onToggle={() => setChangesOpen((open) => !open)}
 							open={changesOpen}
 						>
@@ -241,14 +255,20 @@ export function SourceControlColumn({
 										<>
 											<RowAction
 												disabled={busy}
-												label={`Discard changes to ${file.path}`}
+												label={t("discardChangesTo", {
+													path: file.path,
+													defaultValue: "Discard changes to {{path}}",
+												})}
 												onClick={() => onRequestDiscard([file])}
 											>
 												<Undo2 className="size-3" />
 											</RowAction>
 											<RowAction
 												disabled={busy}
-												label={`Stage ${file.path}`}
+												label={t("stageFile", {
+													path: file.path,
+													defaultValue: "Stage {{path}}",
+												})}
 												onClick={() =>
 													void onAction({ type: "stage", paths: [file.path] })
 												}
@@ -270,8 +290,8 @@ export function SourceControlColumn({
 						</Group>
 						<Group
 							count={state.commits.length}
-							empty="No commits yet"
-							label="Recent commits"
+							empty={t("noCommitsYet", { defaultValue: "No commits yet" })}
+							label={t("recentCommits", { defaultValue: "Recent commits" })}
 							onToggle={() => setCommitsOpen((open) => !open)}
 							open={commitsOpen}
 						>
@@ -390,18 +410,25 @@ export function BranchIndicator({
 }: {
 	state: SourceControlState | null;
 }) {
+	const { t } = useTranslation("chat");
 	if (!state?.root) return null;
 	return (
 		<span
 			className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground"
 			title={
 				state.hasUpstream
-					? `${state.ahead} ahead, ${state.behind} behind upstream`
-					: "No upstream branch"
+					? t("upstreamStatus", {
+							ahead: state.ahead,
+							behind: state.behind,
+							defaultValue: "{{ahead}} ahead, {{behind}} behind upstream",
+						})
+					: t("noUpstreamBranch", { defaultValue: "No upstream branch" })
 			}
 		>
 			<GitBranch className="size-3 shrink-0" />
-			<span className="min-w-0 truncate">{state.branch ?? "detached"}</span>
+			<span className="min-w-0 truncate">
+				{state.branch ?? t("detached", { defaultValue: "detached" })}
+			</span>
 			{state.ahead > 0 ? (
 				<span className="flex items-center font-mono text-[10px]">
 					<ArrowUp className="size-2.5" />
@@ -434,6 +461,7 @@ function CommitRail({
 	last?: boolean;
 	single?: boolean;
 }) {
+	const { t } = useTranslation("chat");
 	const rail = single
 		? null
 		: dot && first
@@ -464,7 +492,11 @@ function CommitRail({
 							? "border-muted-foreground/60"
 							: "border-primary bg-primary",
 					)}
-					title={dot === "pushed" ? "Pushed" : "Not pushed"}
+					title={
+						dot === "pushed"
+							? t("pushed", { defaultValue: "Pushed" })
+							: t("notPushed", { defaultValue: "Not pushed" })
+					}
 				/>
 			) : null}
 		</span>
@@ -579,6 +611,7 @@ export function ChangeRow({
 	actions?: ReactNode;
 	onOpen: () => void;
 }) {
+	const { t } = useTranslation("chat");
 	const directory = directoryOf(file.path);
 	return (
 		<div
@@ -623,7 +656,9 @@ export function ChangeRow({
 			{session ? (
 				<span
 					className="size-1.5 shrink-0 rounded-full bg-primary"
-					title="Changed in this session"
+					title={t("changedInSession", {
+						defaultValue: "Changed in this session",
+					})}
 				/>
 			) : null}
 			{file.additions !== null || file.deletions !== null ? (

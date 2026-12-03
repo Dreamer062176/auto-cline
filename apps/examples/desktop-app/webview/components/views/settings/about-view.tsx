@@ -9,6 +9,7 @@ import {
 	Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MemoizedMarkdown } from "@/components/ui/markdown";
@@ -62,6 +63,7 @@ function useAppVersion(): string | null {
 
 // The notices ship as a Tauri resource; web mode has no file to open.
 function ThirdPartyNoticesRow() {
+	const { t } = useTranslation("settings");
 	const [available, setAvailable] = useState(false);
 	useEffect(() => setAvailable(isTauriAvailable()), []);
 	if (!available) return null;
@@ -69,10 +71,13 @@ function ThirdPartyNoticesRow() {
 		<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
 			<div className="flex flex-col gap-1">
 				<p className="text-base font-semibold text-foreground">
-					Third-party notices
+					{t("thirdPartyNotices", { defaultValue: "Third-party notices" })}
 				</p>
 				<p className="text-sm text-muted-foreground">
-					Licenses for the open source software included in Cline.
+					{t("thirdPartyNoticesDescription", {
+						defaultValue:
+							"Licenses for the open source software included in Cline.",
+					})}
 				</p>
 			</div>
 			<Button
@@ -89,13 +94,14 @@ function ThirdPartyNoticesRow() {
 				variant="outline"
 			>
 				<FileText className="size-3" />
-				View notices
+				{t("viewNotices", { defaultValue: "View notices" })}
 			</Button>
 		</div>
 	);
 }
 
 function UpdateAction() {
+	const { t } = useTranslation("settings");
 	const status = useAppUpdateStatus();
 	const [checking, setChecking] = useState(false);
 	const [checkResult, setCheckResult] = useState<
@@ -107,15 +113,28 @@ function UpdateAction() {
 		checking || status.state === "checking" || status.state === "downloading";
 	const description =
 		status.state === "ready"
-			? `Version ${status.version} is downloaded and will be used the next time Cline starts.`
+			? t("updateReady", {
+					defaultValue:
+						"Version {{version}} is downloaded and will be used the next time Cline starts.",
+					version: status.version,
+				})
 			: status.state === "downloading"
-				? `Downloading version ${status.version ?? ""}…`
+				? t("updateDownloading", {
+						defaultValue: "Downloading version {{version}}…",
+						version: status.version ?? "",
+					})
 				: status.state === "error" && status.error
-					? `The last check failed: ${status.error}`
+					? t("updateCheckFailed", {
+							defaultValue: "The last check failed: {{error}}",
+							error: status.error,
+						})
 					: checkResult === "up-to-date"
-						? "You're up to date."
+						? t("updateUpToDate", { defaultValue: "You're up to date." })
 						: checkResult === "unavailable"
-							? "Update checks are only available in the desktop app."
+							? t("updateUnavailable", {
+									defaultValue:
+										"Update checks are only available in the desktop app.",
+								})
 							: null;
 
 	return (
@@ -134,7 +153,7 @@ function UpdateAction() {
 					type="button"
 				>
 					{restarting ? <Loader2 className="size-3 animate-spin" /> : null}
-					Restart to update
+					{t("restartToUpdate", { defaultValue: "Restart to update" })}
 				</Button>
 			) : (
 				<Button
@@ -156,7 +175,7 @@ function UpdateAction() {
 					) : (
 						<Rss className="size-3" />
 					)}
-					Check for updates
+					{t("checkForUpdates", { defaultValue: "Check for updates" })}
 				</Button>
 			)}
 			{description ? (
@@ -177,13 +196,14 @@ function ReleaseNotes({
 	releases: ChangelogRelease[] | null;
 	error: string | null;
 }) {
+	const { t } = useTranslation("settings");
 	if (error) {
 		return <p className="py-4 text-sm text-muted-foreground">{error}</p>;
 	}
 	if (!releases) {
 		return (
 			<p className="py-4 text-sm text-muted-foreground">
-				Loading release notes…
+				{t("loadingReleaseNotes", { defaultValue: "Loading release notes…" })}
 			</p>
 		);
 	}
@@ -198,13 +218,17 @@ function ReleaseNotes({
 						<button
 							className="font-mono text-sm text-foreground hover:underline"
 							onClick={() => void openExternalUrl(releaseUrl(release.version))}
-							title="Open this release on GitHub"
+							title={t("openReleaseOnGithub", {
+								defaultValue: "Open this release on GitHub",
+							})}
 							type="button"
 						>
 							v{release.version}
 						</button>
 						{release.version === appVersion ? (
-							<Badge variant="secondary">Installed</Badge>
+							<Badge variant="secondary">
+								{t("installed", { defaultValue: "Installed" })}
+							</Badge>
 						) : null}
 					</div>
 					<MemoizedMarkdown
@@ -222,6 +246,7 @@ export function AboutContent({
 }: {
 	onOpenConnectors: () => void;
 }) {
+	const { t } = useTranslation("settings");
 	const appVersion = useAppVersion();
 	const [releases, setReleases] = useState<ChangelogRelease[] | null>(null);
 	const [changelogError, setChangelogError] = useState<string | null>(null);
@@ -237,19 +262,21 @@ export function AboutContent({
 			.catch(() => {
 				if (!cancelled) {
 					setChangelogError(
-						"Release notes aren't available in this build. The full changelog is on GitHub.",
+						t("releaseNotesUnavailable", {
+							defaultValue:
+								"Release notes aren't available in this build. The full changelog is on GitHub.",
+						}),
 					);
 				}
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [t]);
 
 	return (
 		<PageFrame>
 			<PageHeader
-				actions={<UpdateAction />}
 				meta={
 					<span className="flex items-center gap-2">
 						{appVersion ? (
@@ -259,7 +286,7 @@ export function AboutContent({
 						) : null}
 						{isBetaVersion(appVersion) ? (
 							<Badge className="uppercase tracking-wide" variant="secondary">
-								Beta
+								{t("beta", { defaultValue: "Beta" })}
 							</Badge>
 						) : null}
 					</span>
@@ -267,77 +294,7 @@ export function AboutContent({
 				title={productNameForVersion(appVersion)}
 			/>
 			<section className="max-w-344">
-				{whatsNew ? (
-					<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
-						<div className="flex flex-col gap-1">
-							<p className="text-base font-semibold text-foreground">
-								Highlights
-							</p>
-							<p className="text-sm text-muted-foreground">
-								A short tour of the biggest recent additions.
-							</p>
-						</div>
-						<Button
-							className="shrink-0"
-							onClick={() => setWhatsNewOpen(true)}
-							size="sm"
-							type="button"
-							variant="outline"
-						>
-							<Sparkles className="size-3" />
-							Show what's new
-						</Button>
-						<WhatsNewDialog
-							onOpenChange={setWhatsNewOpen}
-							onOpenConnectors={onOpenConnectors}
-							open={whatsNewOpen}
-							release={whatsNew}
-						/>
-					</div>
-				) : null}
-				<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
-					<div className="flex flex-col gap-1">
-						<p className="text-base font-semibold text-foreground">
-							Report an issue
-						</p>
-						<p className="text-sm text-muted-foreground">
-							Found a bug or have a request? Open an issue on GitHub.
-						</p>
-					</div>
-					<Button
-						className="shrink-0"
-						onClick={() => void openExternalUrl(ISSUES_URL)}
-						size="sm"
-						type="button"
-						variant="outline"
-					>
-						<Bug className="size-3" />
-						Open GitHub issues
-					</Button>
-				</div>
 				<ThirdPartyNoticesRow />
-				<div className="pt-6">
-					<div className="flex items-center justify-between gap-4">
-						<h2 className="text-lg font-semibold text-foreground">
-							Release notes
-						</h2>
-						<Button
-							className="text-muted-foreground"
-							onClick={() => void openExternalUrl(CHANGELOG_URL_ON_GITHUB)}
-							size="sm"
-							type="button"
-							variant="ghost"
-						>
-							Full changelog
-							<ExternalLink className="size-3" />
-						</Button>
-					</div>
-					<ReleaseNotes
-						appVersion={appVersion}
-						error={changelogError}
-						releases={releases}
-					/>
-				</div>
 			</section>
 		</PageFrame>
 	);

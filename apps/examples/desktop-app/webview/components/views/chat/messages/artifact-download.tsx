@@ -2,6 +2,7 @@
 
 import { Download, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useArtifactResource } from "@/hooks/use-artifact-resource";
 
@@ -22,9 +23,14 @@ export function ArtifactDownload({
 		sessionId,
 		reference: { type: "artifact", artifactId },
 	});
+	const { t } = useTranslation("chat");
 	const busy = state.status === "loading";
 	const failed = state.status === "error";
-	const label = busy ? "Preparing…" : failed ? "Retry download" : "Download";
+	const label = busy
+		? t("preparing", { defaultValue: "Preparing…" })
+		: failed
+			? t("retryDownload", { defaultValue: "Retry download" })
+			: t("download", { defaultValue: "Download" });
 	const control = (
 		<>
 			<Button
@@ -55,7 +61,9 @@ export function ArtifactDownload({
 			</Button>
 			{failed && (
 				<output className={iconOnly ? "sr-only" : "text-destructive"}>
-					Could not download this file.
+					{t("downloadFailed", {
+						defaultValue: "Could not download this file.",
+					})}
 				</output>
 			)}
 		</>

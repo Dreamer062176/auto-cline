@@ -13,6 +13,7 @@ import {
 	X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -151,6 +152,7 @@ export function ProjectFilesPanel({
 	fileDiffs,
 	onClose,
 }: ProjectFilesPanelProps) {
+	const { t } = useTranslation("chat");
 	const [view, setView] = useState<PanelView>("source-control");
 	const [directories, setDirectories] = useState<Map<string, DirectoryState>>(
 		() => new Map(),
@@ -663,13 +665,13 @@ export function ProjectFilesPanel({
 			} catch (error) {
 				toast({
 					variant: "destructive",
-					title: "Git command failed",
+					title: t("gitCommandFailed", { defaultValue: "Git command failed" }),
 					description: error instanceof Error ? error.message : String(error),
 				});
 				return false;
 			}
 		},
-		[reloadDirectories, sourceControl.runAction],
+		[reloadDirectories, sourceControl.runAction, t],
 	);
 	const confirmDiscard = useCallback(async () => {
 		const files = pendingDiscard;
@@ -697,11 +699,13 @@ export function ProjectFilesPanel({
 		} catch {
 			toast({
 				variant: "destructive",
-				title: "Copy failed",
-				description: "The file path could not be copied to the clipboard.",
+				title: t("copyFailed", { defaultValue: "Copy failed" }),
+				description: t("copyPathFailed", {
+					defaultValue: "The file path could not be copied to the clipboard.",
+				}),
 			});
 		}
-	}, [activePath]);
+	}, [activePath, t]);
 
 	const handleOpenInEditor = useCallback(async () => {
 		if (!activePath) return;
@@ -714,16 +718,18 @@ export function ProjectFilesPanel({
 		} catch (error) {
 			toast({
 				variant: "destructive",
-				title: "Could not open file",
+				title: t("couldNotOpenFile", { defaultValue: "Could not open file" }),
 				description:
 					error instanceof Error
 						? error.message
-						: "The file could not be opened in an editor.",
+						: t("fileOpenFailed", {
+								defaultValue: "The file could not be opened in an editor.",
+							}),
 			});
 		} finally {
 			setOpening(false);
 		}
-	}, [activePath, environmentId]);
+	}, [activePath, environmentId, t]);
 
 	const renderEntries = (path: string, depth: number) => {
 		const state = directories.get(path);
@@ -795,7 +801,9 @@ export function ProjectFilesPanel({
 								{changedBySession ? (
 									<span
 										className="size-1.5 shrink-0 rounded-full bg-primary"
-										title="Changed in this session"
+										title={t("changedInSession", {
+											defaultValue: "Changed in this session",
+										})}
 									/>
 								) : null}
 								{status && !isDirectory ? (
@@ -818,7 +826,10 @@ export function ProjectFilesPanel({
 						className="py-1 text-[11px] text-muted-foreground"
 						style={{ paddingLeft: 8 + depth * 12 + 16 }}
 					>
-						Showing the first {state.entries.length} entries
+						{t("showingFirstEntries", {
+							n: state.entries.length,
+							defaultValue: "Showing the first {{n}} entries",
+						})}
 					</div>
 				) : null}
 			</>
@@ -850,7 +861,7 @@ export function ProjectFilesPanel({
 			>
 				<div className="shrink-0 border-b border-border/70 p-2">
 					<div
-						aria-label="Panel view"
+						aria-label={t("panelView", { defaultValue: "Panel view" })}
 						className="grid h-7 grid-cols-2 items-center rounded-md bg-secondary p-0.5 text-[11px]"
 						role="tablist"
 					>
@@ -868,7 +879,9 @@ export function ProjectFilesPanel({
 								role="tab"
 								type="button"
 							>
-								{item.label}
+								{item.id === "files"
+									? t("files", { defaultValue: "Files" })
+									: item.label}
 							</button>
 						))}
 					</div>
@@ -955,7 +968,10 @@ export function ProjectFilesPanel({
 										) : null}
 									</button>
 									<button
-										aria-label={`Close ${baseName(tab.path)}`}
+										aria-label={t("closeNamed", {
+											name: baseName(tab.path),
+											defaultValue: "Close {{name}}",
+										})}
 										className={cn(
 											"relative z-10 rounded p-0.5 opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100",
 											isActive && "opacity-100",
@@ -970,7 +986,9 @@ export function ProjectFilesPanel({
 						})}
 					</div>
 					<Button
-						aria-label="Hide project files"
+						aria-label={t("hideProjectFiles", {
+							defaultValue: "Hide project files",
+						})}
 						className="my-auto mr-1 size-6 shrink-0 text-muted-foreground"
 						onClick={onClose}
 						size="icon-sm"
@@ -996,7 +1014,7 @@ export function ProjectFilesPanel({
 							) : null}
 							{activeScope === "staged" ? (
 								<span className="shrink-0 rounded bg-secondary px-1.5 py-px text-[10px]">
-									staged
+									{t("staged", { defaultValue: "staged" })}
 								</span>
 							) : null}
 							{activeCommit ? (
@@ -1008,7 +1026,9 @@ export function ProjectFilesPanel({
 								{activeScope === "worktree" && activeChange?.worktree ? (
 									<>
 										<Button
-											aria-label="Discard changes"
+											aria-label={t("discardChanges", {
+												defaultValue: "Discard changes",
+											})}
 											className="h-6 gap-1 px-1.5 text-[10.5px]"
 											disabled={sourceControl.busy}
 											onClick={() =>
@@ -1019,10 +1039,13 @@ export function ProjectFilesPanel({
 											type="button"
 											variant="ghost"
 										>
-											<Undo2 className="size-3" /> Discard
+											<Undo2 className="size-3" />{" "}
+											{t("discard", { defaultValue: "Discard" })}
 										</Button>
 										<Button
-											aria-label="Stage file"
+											aria-label={t("stageFileAction", {
+												defaultValue: "Stage file",
+											})}
 											className="h-6 gap-1 px-1.5 text-[10.5px]"
 											disabled={sourceControl.busy}
 											onClick={() =>
@@ -1036,12 +1059,15 @@ export function ProjectFilesPanel({
 											type="button"
 											variant="ghost"
 										>
-											<Plus className="size-3" /> Stage
+											<Plus className="size-3" />{" "}
+											{t("stage", { defaultValue: "Stage" })}
 										</Button>
 									</>
 								) : activeScope === "staged" && activeChange?.staged ? (
 									<Button
-										aria-label="Unstage file"
+										aria-label={t("unstageFileAction", {
+											defaultValue: "Unstage file",
+										})}
 										className="h-6 gap-1 px-1.5 text-[10.5px]"
 										disabled={sourceControl.busy}
 										onClick={() =>
@@ -1055,7 +1081,8 @@ export function ProjectFilesPanel({
 										type="button"
 										variant="ghost"
 									>
-										<Minus className="size-3" /> Unstage
+										<Minus className="size-3" />{" "}
+										{t("unstage", { defaultValue: "Unstage" })}
 									</Button>
 								) : null}
 								{canDiff && !activeCommit ? (
@@ -1073,13 +1100,17 @@ export function ProjectFilesPanel({
 												onClick={() => setTabMode(activeTab.id, item)}
 												type="button"
 											>
-												{item}
+												{t(item === "diff" ? "diffMode" : "fileMode", {
+													defaultValue: item,
+												})}
 											</button>
 										))}
 									</div>
 								) : null}
 								<Button
-									aria-label="Copy file path"
+									aria-label={t("copyFilePath", {
+										defaultValue: "Copy file path",
+									})}
 									className="size-6"
 									onClick={() => void handleCopyPath()}
 									size="icon-sm"
@@ -1093,7 +1124,9 @@ export function ProjectFilesPanel({
 									)}
 								</Button>
 								<Button
-									aria-label="Open in editor"
+									aria-label={t("openInEditor", {
+										defaultValue: "Open in editor",
+									})}
 									className="size-6"
 									disabled={opening}
 									onClick={() => void handleOpenInEditor()}
@@ -1114,11 +1147,15 @@ export function ProjectFilesPanel({
 								) : activeGitDiff.error ? (
 									<ErrorText>{activeGitDiff.error}</ErrorText>
 								) : activeGitDiff.binary ? (
-									<Centered>Binary file</Centered>
+									<Centered>
+										{t("binaryFile", { defaultValue: "Binary file" })}
+									</Centered>
 								) : activeGitDiff.truncated ? (
 									<Centered className="p-6 text-center">
-										This file is larger than 1 MB; open it in your editor to
-										review the change.
+										{t("fileTooLarge", {
+											defaultValue:
+												"This file is larger than 1 MB; open it in your editor to review the change.",
+										})}
 									</Centered>
 								) : (
 									<CodeDiff
@@ -1153,7 +1190,9 @@ export function ProjectFilesPanel({
 							) : activeFileState.error ? (
 								<ErrorText>{activeFileState.error}</ErrorText>
 							) : activeFileState.content === null ? (
-								<Centered>Binary file</Centered>
+								<Centered>
+									{t("binaryFile", { defaultValue: "Binary file" })}
+								</Centered>
 							) : (
 								<>
 									<CodeFile
@@ -1162,7 +1201,9 @@ export function ProjectFilesPanel({
 									/>
 									{activeFileState.truncated ? (
 										<div className="border-t border-border/60 px-3 py-2 text-[11px] text-muted-foreground">
-											File truncated to the first 1 MB.
+											{t("fileTruncated", {
+												defaultValue: "File truncated to the first 1 MB.",
+											})}
 										</div>
 									) : null}
 								</>
@@ -1172,8 +1213,10 @@ export function ProjectFilesPanel({
 				) : (
 					<Centered className="p-6 text-center">
 						{view === "source-control"
-							? "Select a change to review it"
-							: "Select a file to view it"}
+							? t("selectChange", {
+									defaultValue: "Select a change to review it",
+								})
+							: t("selectFile", { defaultValue: "Select a file to view it" })}
 					</Centered>
 				)}
 			</div>
@@ -1187,22 +1230,36 @@ export function ProjectFilesPanel({
 					<AlertDialogHeader>
 						<AlertDialogTitle>
 							{pendingDiscard.length === 1
-								? `Discard changes to ${baseName(pendingDiscard[0]?.path ?? "")}?`
-								: `Discard changes to ${pendingDiscard.length} files?`}
+								? t("discardChangesToNamed", {
+										name: baseName(pendingDiscard[0]?.path ?? ""),
+										defaultValue: "Discard changes to {{name}}?",
+									})
+								: t("discardChangesToCount", {
+										n: pendingDiscard.length,
+										defaultValue: "Discard changes to {{n}} files?",
+									})}
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{pendingDiscard.some((file) => file.status === "?")
-								? "Modified files revert to their last committed contents and untracked files are deleted. This cannot be undone."
-								: "The files revert to their last committed contents. This cannot be undone."}
+								? t("discardUntrackedWarning", {
+										defaultValue:
+											"Modified files revert to their last committed contents and untracked files are deleted. This cannot be undone.",
+									})
+								: t("discardTrackedWarning", {
+										defaultValue:
+											"The files revert to their last committed contents. This cannot be undone.",
+									})}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogCancel>
+							{t("cancel", { ns: "sessions", defaultValue: "Cancel" })}
+						</AlertDialogCancel>
 						<AlertDialogAction
 							className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
 							onClick={() => void confirmDiscard()}
 						>
-							Discard
+							{t("discard", { defaultValue: "Discard" })}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

@@ -5,6 +5,7 @@ import type {
 	McpServersResponse,
 	McpServerConfigInput as McpServerUpsertInput,
 } from "@cline/shared";
+import { getClineEnvironmentConfig } from "@cline/shared/browser";
 import { Switch } from "@cline/ui";
 import {
 	ChevronRight,
@@ -16,6 +17,7 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -183,6 +185,7 @@ export function McpServersContent({
 	/** Invoked whenever the server list is (re)loaded or mutated. */
 	onInventoryChanged?: () => void;
 } = {}) {
+	const { t } = useTranslation("settings");
 	const [servers, setServers] = useState<McpServer[]>([]);
 	const [settingsPath, setSettingsPath] = useState("");
 	const [hasSettingsFile, setHasSettingsFile] = useState(false);
@@ -366,7 +369,11 @@ export function McpServersContent({
 	const buildServerInput = useCallback((form: McpServerFormState) => {
 		const name = form.name.trim();
 		if (!name) {
-			throw new Error("Server name is required.");
+			throw new Error(
+				t("mcp.serverNameRequired", {
+					defaultValue: "Server name is required.",
+				}),
+			);
 		}
 		const env = form.envEntries.reduce<Record<string, string>>((acc, entry) => {
 			const key = entry.key.trim();
@@ -382,7 +389,11 @@ export function McpServersContent({
 		if (form.transportType === "stdio") {
 			const command = form.command.trim();
 			if (!command) {
-				throw new Error("Command is required for local servers.");
+				throw new Error(
+					t("mcp.commandRequired", {
+						defaultValue: "Command is required for local servers.",
+					}),
+				);
 			}
 			const args = splitCsv(form.argsText);
 			return {
@@ -399,7 +410,11 @@ export function McpServersContent({
 		}
 		const url = form.url.trim();
 		if (!url) {
-			throw new Error("Server URL is required for remote servers.");
+			throw new Error(
+				t("mcp.urlRequired", {
+					defaultValue: "Server URL is required for remote servers.",
+				}),
+			);
 		}
 		return {
 			name,
@@ -410,7 +425,7 @@ export function McpServersContent({
 			disabled: form.disabled,
 			metadata,
 		} satisfies McpServerUpsertInput;
-	}, []);
+	}, [t]);
 
 	const openCreateDialog = () => {
 		setEditorMode("create");
@@ -512,7 +527,10 @@ export function McpServersContent({
 				checked={!server.disabled}
 				onCheckedChange={(enabled) => toggleServer(server, !enabled)}
 				disabled={isBusy}
-				aria-label={`Enable ${server.name}`}
+				aria-label={t("mcp.enableNamed", {
+					name: server.name,
+					defaultValue: "Enable {{name}}",
+				})}
 			/>
 		);
 	};
@@ -525,7 +543,10 @@ export function McpServersContent({
 				<Button
 					variant="ghost"
 					size="icon-sm"
-					aria-label={`Edit ${server.name}`}
+					aria-label={t("mcp.editNamed", {
+						name: server.name,
+						defaultValue: "Edit {{name}}",
+					})}
 					onClick={() => openEditDialog(server)}
 					disabled={isBusy || isAuthorizing}
 				>
@@ -534,7 +555,10 @@ export function McpServersContent({
 				<Button
 					variant="ghost"
 					size="icon-sm"
-					aria-label={`Delete ${server.name}`}
+					aria-label={t("mcp.deleteNamedAria", {
+						name: server.name,
+						defaultValue: "Delete {{name}}",
+					})}
 					onClick={() => setDeleteTarget(server)}
 					disabled={isBusy || isAuthorizing}
 				>
@@ -548,35 +572,49 @@ export function McpServersContent({
 		<div className="flex flex-col gap-1 text-xs text-muted-foreground">
 			{server.command && (
 				<p>
-					<span className="text-muted-foreground/70">Command:</span>{" "}
+					<span className="text-muted-foreground/70">
+						{t("mcp.commandLabel", { defaultValue: "Command:" })}
+					</span>{" "}
 					{server.command}
 				</p>
 			)}
 			{server.args && server.args.length > 0 && (
 				<p>
-					<span className="text-muted-foreground/70">Args:</span>{" "}
+					<span className="text-muted-foreground/70">
+						{t("mcp.argsLabel", { defaultValue: "Args:" })}
+					</span>{" "}
 					{server.args.join(", ")}
 				</p>
 			)}
 			{server.cwd && (
 				<p>
-					<span className="text-muted-foreground/70">CWD:</span> {server.cwd}
+					<span className="text-muted-foreground/70">
+						{t("mcp.cwdLabel", { defaultValue: "CWD:" })}
+					</span>{" "}
+					{server.cwd}
 				</p>
 			)}
 			{server.url && (
 				<p>
-					<span className="text-muted-foreground/70">URL:</span> {server.url}
+					<span className="text-muted-foreground/70">
+						{t("mcp.urlLabel", { defaultValue: "URL:" })}
+					</span>{" "}
+					{server.url}
 				</p>
 			)}
 			{server.env && Object.keys(server.env).length > 0 && (
 				<p>
-					<span className="text-muted-foreground/70">Env:</span>{" "}
+					<span className="text-muted-foreground/70">
+						{t("mcp.envLabel", { defaultValue: "Env:" })}
+					</span>{" "}
 					{stringifyRedactedKeyValuePairs(server.env)}
 				</p>
 			)}
 			{server.headers && Object.keys(server.headers).length > 0 && (
 				<p>
-					<span className="text-muted-foreground/70">Headers:</span>{" "}
+					<span className="text-muted-foreground/70">
+						{t("mcp.headersLabel", { defaultValue: "Headers:" })}
+					</span>{" "}
 					{stringifyKeyValuePairs(server.headers)}
 				</p>
 			)}
@@ -611,12 +649,15 @@ export function McpServersContent({
 						{server.name}
 					</h3>
 					<Badge variant="outline" className="shrink-0 text-muted-foreground">
-						{TRANSPORT_TYPE_LABELS[server.transportType] ??
-							server.transportType}
+						{t(`mcp.transport.${server.transportType}`, {
+							defaultValue:
+								TRANSPORT_TYPE_LABELS[server.transportType] ??
+								server.transportType,
+						})}
 					</Badge>
 					{context?.matchedEntries?.length ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Marketplace
+							{t("mcp.marketplace", { defaultValue: "Marketplace" })}
 						</Badge>
 					) : null}
 					<div className="flex-1" />
@@ -629,7 +670,9 @@ export function McpServersContent({
 							role="alert"
 						>
 							<p className="text-xs font-medium text-destructive">
-								Invalid configuration
+								{t("mcp.invalidConfiguration", {
+									defaultValue: "Invalid configuration",
+								})}
 							</p>
 							<p className="mt-0.5 wrap-break-word text-xs text-muted-foreground">
 								{server.configurationError}
@@ -644,14 +687,24 @@ export function McpServersContent({
 							<div className="min-w-0 flex-1 grid gap-0.5">
 								<p className="text-xs font-medium text-foreground">
 									{isAuthorizing
-										? "Waiting for OAuth authorization"
-										: "OAuth authorization required"}
+										? t("mcp.waitingForOAuth", {
+												defaultValue: "Waiting for OAuth authorization",
+											})
+										: t("mcp.oauthRequired", {
+												defaultValue: "OAuth authorization required",
+											})}
 								</p>
 								<p className="wrap-break-word text-xs text-muted-foreground">
 									{isAuthorizing
-										? "Complete sign-in in your browser, or select Cancel to stop waiting."
+										? t("mcp.oauthWaitingHelp", {
+												defaultValue:
+													"Complete sign-in in your browser, or select Cancel to stop waiting.",
+											})
 										: (serverError ??
-											"Select Connect to sign in with your browser. The server will remain off until authorization succeeds.")}
+											t("mcp.oauthConnectHelp", {
+												defaultValue:
+													"Select Connect to sign in with your browser. The server will remain off until authorization succeeds.",
+											}))}
 								</p>
 							</div>
 							<Button
@@ -660,8 +713,14 @@ export function McpServersContent({
 								className="shrink-0"
 								aria-label={
 									isAuthorizing
-										? `Cancel OAuth for ${server.name}`
-										: `Connect ${server.name} with OAuth`
+										? t("mcp.cancelOAuth", {
+												name: server.name,
+												defaultValue: "Cancel OAuth for {{name}}",
+											})
+										: t("mcp.connectOAuth", {
+												name: server.name,
+												defaultValue: "Connect {{name}} with OAuth",
+											})
 								}
 								onClick={() =>
 									void (isAuthorizing
@@ -670,7 +729,9 @@ export function McpServersContent({
 								}
 								disabled={isBusy}
 							>
-								{isAuthorizing ? "Cancel" : "Connect"}
+								{isAuthorizing
+									? t("mcp.cancel", { defaultValue: "Cancel" })
+									: t("mcp.connect", { defaultValue: "Connect" })}
 							</Button>
 						</div>
 					) : null}
@@ -680,7 +741,9 @@ export function McpServersContent({
 							role="alert"
 						>
 							<p className="text-xs font-medium text-destructive">
-								Connection failed
+								{t("mcp.connectionFailed", {
+									defaultValue: "Connection failed",
+								})}
 							</p>
 							<p className="mt-0.5 wrap-break-word text-xs text-muted-foreground">
 								{serverError}
@@ -691,7 +754,7 @@ export function McpServersContent({
 					{server.oauthStatus?.configured ? (
 						<div className="flex items-center gap-2 text-xs text-muted-foreground">
 							<span className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">
-								OAuth connected
+								{t("mcp.oauthConnected", { defaultValue: "OAuth connected" })}
 							</span>
 						</div>
 					) : null}
@@ -714,6 +777,14 @@ export function McpServersContent({
 		}),
 	);
 
+	const settingsDescription = hasSettingsFile
+		? t("mcp.editingUpdatesFile", {
+				defaultValue: "Editing this list updates cline_mcp_settings.json.",
+			})
+		: t("mcp.noSettingsFileYet", {
+				defaultValue: "No MCP settings file found yet. Add a server to create it.",
+			});
+
 	const headerActions = (
 		<>
 			<Button
@@ -726,7 +797,7 @@ export function McpServersContent({
 			</Button>
 			<Button size="sm" onClick={openCreateDialog}>
 				<Plus className="h-4 w-4" />
-				Add MCP Server
+				{t("mcp.addServer", { defaultValue: "Add MCP Server" })}
 			</Button>
 		</>
 	);
@@ -735,17 +806,15 @@ export function McpServersContent({
 		<>
 			{chrome === "page" ? (
 				<PageHeader
-					description={
-						hasSettingsFile
-							? "Editing this list updates cline_mcp_settings.json."
-							: "No MCP settings file found yet. Add a server to create it."
-					}
-					title="MCP Servers"
+					description={settingsDescription}
+					title={t("mcp.title", { defaultValue: "MCP Servers" })}
 					meta={
 						<>
 							<CommandBadge>cline config mcp</CommandBadge>
 							<span className="rounded-md border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
-								From settings file
+								{t("mcp.fromSettingsFile", {
+									defaultValue: "From settings file",
+								})}
 							</span>
 						</>
 					}
@@ -753,11 +822,7 @@ export function McpServersContent({
 				/>
 			) : (
 				<div className="mb-4 flex items-center justify-between gap-3">
-					<p className="text-sm text-muted-foreground">
-						{hasSettingsFile
-							? "Editing this list updates cline_mcp_settings.json."
-							: "No MCP settings file found yet. Add a server to create it."}
-					</p>
+					<p className="text-sm text-muted-foreground">{settingsDescription}</p>
 					<div className="flex shrink-0 items-center gap-2">
 						{headerActions}
 					</div>
@@ -765,14 +830,15 @@ export function McpServersContent({
 			)}
 
 			<div className="mb-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-				<span>MCP settings path:</span>
+				<span>{t("mcp.settingsPath", { defaultValue: "MCP settings path:" })}</span>
 				<Button
 					variant="link"
 					className="h-auto p-0 font-mono text-xs"
 					onClick={() => void openSettingsFile()}
 					disabled={isOpeningSettingsFile}
 				>
-					{settingsPath || "Open settings file"}
+					{settingsPath ||
+						t("mcp.openSettingsFile", { defaultValue: "Open settings file" })}
 				</Button>
 			</div>
 			{errorMessage && (
@@ -786,7 +852,14 @@ export function McpServersContent({
 				installedItems={installedItems}
 				onInstalledItemsChanged={() => refreshServers()}
 				primitive="mcp"
-				variant={marketplaceVariant}
+				// Eval add-on B: hide the MCP marketplace browsing in the decoupled
+				// build (the self-hosted auth-server has no `/v1/mcp`), while still
+				// listing servers the user configured locally.
+				variant={
+					getClineEnvironmentConfig().supportsMcpMarketplace
+						? marketplaceVariant
+						: "installed"
+				}
 			/>
 			<Dialog
 				open={editorOpen}
@@ -800,22 +873,30 @@ export function McpServersContent({
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
 						<DialogTitle>
-							{editorMode === "edit" ? "Edit MCP Server" : "Add MCP Server"}
+							{editorMode === "edit"
+								? t("mcp.editTitle", { defaultValue: "Edit MCP Server" })
+								: t("mcp.addTitle", { defaultValue: "Add MCP Server" })}
 						</DialogTitle>
 						<DialogDescription>
 							{editorMode === "edit"
-								? "Update the MCP server stored in "
-								: "The server is saved to "}
+								? t("mcp.updateStoredPrefix", {
+										defaultValue: "Update the MCP server stored in ",
+									})
+								: t("mcp.savedToPrefix", {
+										defaultValue: "The server is saved to ",
+									})}
 							<code className="font-mono">
 								{settingsPath || "cline_mcp_settings.json"}
 							</code>
-							.
+							{t("mcp.sentencePeriod", { defaultValue: "." })}
 						</DialogDescription>
 					</DialogHeader>
 
 					<div className="grid gap-4">
 						<div className="grid gap-2">
-							<Label htmlFor="mcp-name">Server name</Label>
+							<Label htmlFor="mcp-name">
+								{t("mcp.serverName", { defaultValue: "Server name" })}
+							</Label>
 							<Input
 								id="mcp-name"
 								value={formState.name}
@@ -830,7 +911,7 @@ export function McpServersContent({
 						</div>
 
 						<div className="grid gap-2">
-							<Label>Server type</Label>
+							<Label>{t("mcp.serverType", { defaultValue: "Server type" })}</Label>
 							<RadioGroup
 								className="grid gap-2"
 								value={serverTypeOf(formState.transportType)}
@@ -857,11 +938,13 @@ export function McpServersContent({
 									/>
 									<span className="grid gap-0.5">
 										<span className="text-sm font-medium text-foreground">
-											Local
+											{t("mcp.local", { defaultValue: "Local" })}
 										</span>
 										<span className="text-xs text-muted-foreground">
-											Runs a command on this machine (stdio). Recommended when
-											available.
+											{t("mcp.localDescription", {
+												defaultValue:
+													"Runs a command on this machine (stdio). Recommended when available.",
+											})}
 										</span>
 									</span>
 								</Label>
@@ -876,10 +959,13 @@ export function McpServersContent({
 									/>
 									<span className="grid gap-0.5">
 										<span className="text-sm font-medium text-foreground">
-											Remote
+											{t("mcp.remote", { defaultValue: "Remote" })}
 										</span>
 										<span className="text-xs text-muted-foreground">
-											Connects to a hosted server over HTTP by URL.
+											{t("mcp.remoteDescription", {
+												defaultValue:
+													"Connects to a hosted server over HTTP by URL.",
+											})}
 										</span>
 									</span>
 								</Label>
@@ -889,7 +975,9 @@ export function McpServersContent({
 						{formState.transportType === "stdio" ? (
 							<>
 								<div className="grid gap-2">
-									<Label htmlFor="mcp-command">Command</Label>
+									<Label htmlFor="mcp-command">
+										{t("mcp.command", { defaultValue: "Command" })}
+									</Label>
 									<Input
 										id="mcp-command"
 										value={formState.command}
@@ -903,7 +991,9 @@ export function McpServersContent({
 									/>
 								</div>
 								<div className="grid gap-2">
-									<Label htmlFor="mcp-args">Args</Label>
+									<Label htmlFor="mcp-args">
+										{t("mcp.args", { defaultValue: "Args" })}
+									</Label>
 									<Textarea
 										id="mcp-args"
 										value={formState.argsText}
@@ -918,7 +1008,11 @@ export function McpServersContent({
 								</div>
 								<div className="grid gap-2">
 									<div className="flex items-center justify-between gap-3">
-										<Label>Environment variables</Label>
+										<Label>
+											{t("mcp.environmentVariables", {
+												defaultValue: "Environment variables",
+											})}
+										</Label>
 										<Button
 											type="button"
 											variant="ghost"
@@ -936,7 +1030,12 @@ export function McpServersContent({
 													variant="ghost"
 													size="icon-sm"
 													onClick={() => removeEnvEntry(entry.id)}
-													aria-label={`Remove env var ${entry.key || "row"}`}
+													aria-label={t("mcp.removeEnvVar", {
+														name:
+															entry.key ||
+															t("mcp.envRow", { defaultValue: "row" }),
+														defaultValue: "Remove env var {{name}}",
+													})}
 												>
 													<Minus className="h-3.5 w-3.5" />
 												</Button>
@@ -967,7 +1066,9 @@ export function McpServersContent({
 						) : (
 							<>
 								<div className="grid gap-2">
-									<Label htmlFor="mcp-url">Server URL</Label>
+									<Label htmlFor="mcp-url">
+										{t("mcp.serverUrl", { defaultValue: "Server URL" })}
+									</Label>
 									<Input
 										id="mcp-url"
 										value={formState.url}
@@ -981,7 +1082,9 @@ export function McpServersContent({
 									/>
 								</div>
 								<div className="grid gap-2">
-									<Label htmlFor="mcp-headers">Headers</Label>
+									<Label htmlFor="mcp-headers">
+										{t("mcp.headers", { defaultValue: "Headers" })}
+									</Label>
 									<Textarea
 										id="mcp-headers"
 										value={formState.headersText}
@@ -995,7 +1098,9 @@ export function McpServersContent({
 									/>
 								</div>
 								<div className="grid gap-2">
-									<Label>Transport</Label>
+									<Label>
+										{t("mcp.transportLabel", { defaultValue: "Transport" })}
+									</Label>
 									<Select
 										value={formState.transportType}
 										onValueChange={(value) =>
@@ -1006,13 +1111,21 @@ export function McpServersContent({
 										}
 									>
 										<SelectTrigger className="w-full">
-											<SelectValue placeholder="Select transport" />
+											<SelectValue
+												placeholder={t("mcp.selectTransport", {
+													defaultValue: "Select transport",
+												})}
+											/>
 										</SelectTrigger>
 										<SelectContent>
 											<SelectItem value="streamableHttp">
-												Streamable HTTP (recommended)
+												{t("mcp.streamableHttp", {
+													defaultValue: "Streamable HTTP (recommended)",
+												})}
 											</SelectItem>
-											<SelectItem value="sse">SSE (legacy)</SelectItem>
+											<SelectItem value="sse">
+												{t("mcp.sseLegacy", { defaultValue: "SSE (legacy)" })}
+											</SelectItem>
 										</SelectContent>
 									</Select>
 								</div>
@@ -1035,13 +1148,17 @@ export function McpServersContent({
 											advancedOpen && "rotate-90",
 										)}
 									/>
-									Advanced
+									{t("mcp.advanced", { defaultValue: "Advanced" })}
 								</button>
 							</CollapsibleTrigger>
 							<CollapsibleContent className="grid gap-4">
 								{formState.transportType === "stdio" && (
 									<div className="grid gap-2">
-										<Label htmlFor="mcp-cwd">Working directory</Label>
+										<Label htmlFor="mcp-cwd">
+											{t("mcp.workingDirectory", {
+												defaultValue: "Working directory",
+											})}
+										</Label>
 										<Input
 											id="mcp-cwd"
 											value={formState.cwd}
@@ -1056,7 +1173,9 @@ export function McpServersContent({
 									</div>
 								)}
 								<div className="grid gap-2">
-									<Label htmlFor="mcp-metadata">Metadata JSON</Label>
+									<Label htmlFor="mcp-metadata">
+										{t("mcp.metadataJson", { defaultValue: "Metadata JSON" })}
+									</Label>
 									<Textarea
 										id="mcp-metadata"
 										value={formState.metadataText}
@@ -1074,9 +1193,14 @@ export function McpServersContent({
 
 						<div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
 							<div>
-								<p className="text-sm font-medium text-foreground">Enabled</p>
+								<p className="text-sm font-medium text-foreground">
+									{t("mcp.enabled", { defaultValue: "Enabled" })}
+								</p>
 								<p className="text-xs text-muted-foreground">
-									Disable the server without removing it from settings.
+									{t("mcp.enabledDescription", {
+										defaultValue:
+											"Disable the server without removing it from settings.",
+									})}
 								</p>
 							</div>
 							<Switch
@@ -1087,7 +1211,9 @@ export function McpServersContent({
 										disabled: !enabled,
 									}))
 								}
-								aria-label="Enable MCP server"
+								aria-label={t("mcp.enableServer", {
+									defaultValue: "Enable MCP server",
+								})}
 							/>
 						</div>
 
@@ -1104,17 +1230,17 @@ export function McpServersContent({
 							onClick={() => setEditorOpen(false)}
 							disabled={busyServerName !== null}
 						>
-							Cancel
+							{t("mcp.cancel", { defaultValue: "Cancel" })}
 						</Button>
 						<Button
 							onClick={() => void handleSaveServer()}
 							disabled={busyServerName !== null}
 						>
 							{busyServerName !== null
-								? "Saving..."
+								? t("mcp.saving", { defaultValue: "Saving..." })
 								: editorMode === "edit"
-									? "Save changes"
-									: "Add server"}
+									? t("mcp.saveChanges", { defaultValue: "Save changes" })
+									: t("mcp.addServerAction", { defaultValue: "Add server" })}
 						</Button>
 					</DialogFooter>
 				</DialogContent>
@@ -1130,16 +1256,24 @@ export function McpServersContent({
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete MCP Server</AlertDialogTitle>
+						<AlertDialogTitle>
+							{t("mcp.deleteTitle", { defaultValue: "Delete MCP Server" })}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{deleteTarget
-								? `Delete MCP server "${deleteTarget.name}" from settings?`
-								: "Delete this MCP server from settings?"}
+								? t("mcp.deleteNamed", {
+										name: deleteTarget.name,
+										defaultValue:
+											'Delete MCP server "{{name}}" from settings?',
+									})
+								: t("mcp.deleteGeneric", {
+										defaultValue: "Delete this MCP server from settings?",
+									})}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={busyServerName !== null}>
-							Cancel
+							{t("mcp.cancel", { defaultValue: "Cancel" })}
 						</AlertDialogCancel>
 						<AlertDialogAction
 							disabled={busyServerName !== null || !deleteTarget}
@@ -1150,7 +1284,7 @@ export function McpServersContent({
 								}
 							}}
 						>
-							Delete
+							{t("mcp.delete", { defaultValue: "Delete" })}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

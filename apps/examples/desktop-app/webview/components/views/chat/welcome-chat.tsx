@@ -11,6 +11,7 @@ import {
 import { Cloud } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AgendaTaskReviewDialog } from "@/components/agenda-task-review-dialog";
 import { useAccount } from "@/contexts/account-context";
 import { useWorkspace } from "@/contexts/workspace-context";
@@ -106,6 +107,7 @@ export function WelcomeScreen({
 	/** Height taken from the pane below (the terminal drawer). */
 	bottomInset?: number;
 }) {
+	const { t } = useTranslation("chat");
 	const { user, activeOrganization, refreshAccount } = useAccount();
 	// The welcome column pads the hero from the top of the window, so a drawer
 	// opening underneath pushes the composer below the fold; bring it back.
@@ -482,7 +484,11 @@ export function WelcomeScreen({
 			hideWelcomeComposer={showCloudOnboarding}
 			welcomeHeader={
 				<div className="cline-view-enter">
-					<h1 className="sr-only">What would you like to build?</h1>
+					<h1 className="sr-only">
+						{t("whatWouldYouBuild", {
+							defaultValue: "What would you like to build?",
+						})}
+					</h1>
 					<AgentWelcomeHero />
 
 					<div className="mt-11 flex min-w-0 items-center gap-2">

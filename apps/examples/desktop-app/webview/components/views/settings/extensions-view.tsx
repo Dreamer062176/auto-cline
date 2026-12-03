@@ -18,6 +18,7 @@ import {
 	Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -341,9 +342,10 @@ function getPathScope(path: string, workspaceRoot: string): ItemScope {
 }
 
 function ScopeBadge({ scope }: { scope: ItemScope }) {
+	const { t } = useTranslation("settings");
 	return (
 		<Badge variant="outline" className="shrink-0 text-muted-foreground">
-			{scope}
+			{t(`extensions.scope.${scope}`, { defaultValue: scope })}
 		</Badge>
 	);
 }
@@ -396,6 +398,7 @@ export function CustomizationSectionView({
 	section?: CustomizationSection;
 	showTabs?: boolean;
 }) {
+	const { t } = useTranslation("settings");
 	const [activeTab, setActiveTab] = useState<CustomizationSection>(section);
 	const [isLoading, setIsLoading] = useState(
 		() => !hasFreshExtensionsListsCache(extensionListsCache, Date.now()),
@@ -617,7 +620,11 @@ export function CustomizationSectionView({
 					Boolean,
 				);
 				if (names.length === 0) {
-					throw new Error("tool name is required");
+					throw new Error(
+						t("extensions.toolNameRequired", {
+							defaultValue: "tool name is required",
+						}),
+					);
 				}
 				const response =
 					await desktopClient.invoke<UserInstructionListsResponse>(
@@ -636,7 +643,7 @@ export function CustomizationSectionView({
 				});
 			}
 		},
-		[applyResponse],
+		[applyResponse, t],
 	);
 
 	const setAllToolsEnabled = useCallback(
@@ -659,7 +666,11 @@ export function CustomizationSectionView({
 					[tool.name, ...(tool.headlessToolNames ?? [])].filter(Boolean),
 				);
 				if (names.length === 0) {
-					throw new Error("tool name is required");
+					throw new Error(
+						t("extensions.toolNameRequired", {
+							defaultValue: "tool name is required",
+						}),
+					);
 				}
 				const response =
 					await desktopClient.invoke<UserInstructionListsResponse>(
@@ -680,7 +691,7 @@ export function CustomizationSectionView({
 				});
 			}
 		},
-		[applyResponse],
+		[applyResponse, t],
 	);
 
 	const setPluginEnabled = useCallback(
@@ -768,7 +779,10 @@ export function CustomizationSectionView({
 						status: "success",
 						message:
 							result.message ??
-							`Uninstalled ${target.name ?? target.id ?? target.path}.`,
+							t("extensions.uninstalledItem", {
+								name: target.name ?? target.id ?? target.path,
+								defaultValue: "Uninstalled {{name}}.",
+							}),
 					});
 					return next;
 				});
@@ -789,12 +803,12 @@ export function CustomizationSectionView({
 				});
 			}
 		},
-		[localUninstallingKeys, refresh],
+		[localUninstallingKeys, refresh, t],
 	);
 
 	const formatExecutionTs = useCallback((value: string | null): string => {
 		if (!value) {
-			return "never";
+			return t("extensions.never", { defaultValue: "never" });
 		}
 		const asNumber = Number(value);
 		const date = Number.isFinite(asNumber)
@@ -804,7 +818,7 @@ export function CustomizationSectionView({
 			return value;
 		}
 		return date.toLocaleString();
-	}, []);
+	}, [t]);
 
 	useEffect(() => {
 		const timeoutId = window.setTimeout(() => {
@@ -1060,7 +1074,9 @@ export function CustomizationSectionView({
 				variant="destructive"
 			>
 				{uninstalling ? <Spinner /> : <Trash2 className="size-4" />}
-				{uninstalling ? "Uninstalling..." : "Uninstall"}
+				{uninstalling
+					? t("extensions.uninstalling", { defaultValue: "Uninstalling..." })
+					: t("extensions.uninstall", { defaultValue: "Uninstall" })}
 			</Button>
 		);
 	};
@@ -1075,7 +1091,12 @@ export function CustomizationSectionView({
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
 					<Button
-						aria-label={`More actions for ${target.name ?? "plugin"}`}
+						aria-label={t("extensions.moreActions", {
+							name:
+								target.name ??
+								t("extensions.sections.Plugins", { defaultValue: "plugin" }),
+							defaultValue: "More actions for {{name}}",
+						})}
 						className="m-0 size-auto shrink-0 p-0 text-muted-foreground"
 						onClick={(event) => event.stopPropagation()}
 						size="icon"
@@ -1092,7 +1113,7 @@ export function CustomizationSectionView({
 						}
 					>
 						<Copy className="size-4" />
-						Copy path
+						{t("extensions.copyPath", { defaultValue: "Copy path" })}
 					</DropdownMenuItem>
 					{showDelete ? (
 						<DropdownMenuItem
@@ -1101,7 +1122,11 @@ export function CustomizationSectionView({
 							onClick={() => void uninstallLocalPrimitive(target)}
 						>
 							{uninstalling ? <Spinner /> : <Trash2 className="size-4" />}
-							{uninstalling ? "Uninstalling..." : "Uninstall"}
+							{uninstalling
+								? t("extensions.uninstalling", {
+										defaultValue: "Uninstalling...",
+									})
+								: t("extensions.uninstall", { defaultValue: "Uninstall" })}
 						</DropdownMenuItem>
 					) : null}
 				</DropdownMenuContent>
@@ -1130,16 +1155,16 @@ export function CustomizationSectionView({
 					</h3>
 					<ScopeBadge scope={item.scope} />
 					<Badge variant="outline" className="shrink-0 text-muted-foreground">
-						{item.type}
+						{t(`extensions.itemType.${item.type}`, { defaultValue: item.type })}
 					</Badge>
 					{item.agentPlugin === true ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Agent Plugin
+							{t("extensions.agentPlugin", { defaultValue: "Agent Plugin" })}
 						</Badge>
 					) : null}
 					{context?.matchedEntries?.length ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Marketplace
+							{t("extensions.marketplace", { defaultValue: "Marketplace" })}
 						</Badge>
 					) : null}
 					<Switch
@@ -1154,10 +1179,15 @@ export function CustomizationSectionView({
 						}
 						title={
 							item.type === "workflow"
-								? "Toggling workflows isn't supported yet"
+								? t("extensions.toggleWorkflowUnsupported", {
+										defaultValue: "Toggling workflows isn't supported yet",
+									})
 								: undefined
 						}
-						aria-label={`Toggle ${item.name}`}
+						aria-label={t("extensions.toggleItem", {
+							name: item.name,
+							defaultValue: "Toggle {{name}}",
+						})}
 					/>
 					{item.agentPlugin !== true
 						? renderLocalItemMenu({
@@ -1196,21 +1226,47 @@ export function CustomizationSectionView({
 		const key = plugin.path;
 		const contributionGroups = [
 			{
-				label: "Tools",
+				label: t("extensions.contributionTools", { defaultValue: "Tools" }),
 				items:
 					plugin.contributions?.tools ??
 					(pluginToolsByPluginKey.get(plugin.path) ?? []).map(
 						(tool) => tool.name,
 					),
 			},
-			{ label: "Skills", items: plugin.contributions?.skills ?? [] },
-			{ label: "Rules", items: plugin.contributions?.rules ?? [] },
-			{ label: "Hooks", items: plugin.contributions?.hooks ?? [] },
-			{ label: "Commands", items: plugin.contributions?.commands ?? [] },
-			{ label: "MCP servers", items: plugin.contributions?.mcpServers ?? [] },
-			{ label: "Providers", items: plugin.contributions?.providers ?? [] },
 			{
-				label: "Capabilities",
+				label: t("extensions.contributionSkills", { defaultValue: "Skills" }),
+				items: plugin.contributions?.skills ?? [],
+			},
+			{
+				label: t("extensions.contributionRules", { defaultValue: "Rules" }),
+				items: plugin.contributions?.rules ?? [],
+			},
+			{
+				label: t("extensions.contributionHooks", { defaultValue: "Hooks" }),
+				items: plugin.contributions?.hooks ?? [],
+			},
+			{
+				label: t("extensions.contributionCommands", {
+					defaultValue: "Commands",
+				}),
+				items: plugin.contributions?.commands ?? [],
+			},
+			{
+				label: t("extensions.contributionMcpServers", {
+					defaultValue: "MCP servers",
+				}),
+				items: plugin.contributions?.mcpServers ?? [],
+			},
+			{
+				label: t("extensions.contributionProviders", {
+					defaultValue: "Providers",
+				}),
+				items: plugin.contributions?.providers ?? [],
+			},
+			{
+				label: t("extensions.contributionCapabilities", {
+					defaultValue: "Capabilities",
+				}),
 				items: plugin.contributions?.capabilities ?? [],
 			},
 		].filter((group) => group.items.length > 0);
@@ -1223,11 +1279,13 @@ export function CustomizationSectionView({
 					</h3>
 					<ScopeBadge scope={scope} />
 					<Badge variant="outline" className="shrink-0 text-muted-foreground">
-						{plugin.agentPlugin === true ? "Agent Plugin" : "Cline Plugin"}
+						{plugin.agentPlugin === true
+							? t("extensions.agentPlugin", { defaultValue: "Agent Plugin" })
+							: t("extensions.clinePlugin", { defaultValue: "Cline Plugin" })}
 					</Badge>
 					{context?.matchedEntries?.length ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Marketplace
+							{t("extensions.marketplace", { defaultValue: "Marketplace" })}
 						</Badge>
 					) : null}
 					<Switch
@@ -1240,7 +1298,10 @@ export function CustomizationSectionView({
 							plugin.toggleable === false ||
 							togglingPluginPaths.has(plugin.path)
 						}
-						aria-label={`Toggle ${plugin.name}`}
+						aria-label={t("extensions.toggleItem", {
+							name: plugin.name,
+							defaultValue: "Toggle {{name}}",
+						})}
 					/>
 					{plugin.agentPlugin !== true
 						? renderLocalItemMenu({
@@ -1265,13 +1326,20 @@ export function CustomizationSectionView({
 					) : null}
 					{plugin.contributions?.inspectionStatus === "disabled" ? (
 						<p className="mb-2 text-xs text-muted-foreground">
-							Enable this plugin to inspect its dynamic contributions.
+							{t("extensions.enablePluginToInspect", {
+								defaultValue:
+									"Enable this plugin to inspect its dynamic contributions.",
+							})}
 						</p>
 					) : null}
 					{contributionGroups.length > 0 ? (
 						<div>
 							<div className="flex flex-wrap items-center gap-2 py-2 text-xs font-medium text-foreground">
-								<span className="mr-1">Contributions</span>
+								<span className="mr-1">
+									{t("extensions.contributions", {
+										defaultValue: "Contributions",
+									})}
+								</span>
 								{contributionGroups.map((group) => (
 									<Badge key={group.label} variant="outline">
 										{group.label} {group.items.length}
@@ -1297,7 +1365,9 @@ export function CustomizationSectionView({
 						</div>
 					) : (
 						<p className="text-xs text-muted-foreground">
-							No plugin contributions found.
+							{t("extensions.noPluginContributions", {
+								defaultValue: "No plugin contributions found.",
+							})}
 						</p>
 					)}
 				</div>
@@ -1342,12 +1412,12 @@ export function CustomizationSectionView({
 					</Badge>
 					{context?.matchedEntries?.length ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Marketplace
+							{t("extensions.marketplace", { defaultValue: "Marketplace" })}
 						</Badge>
 					) : null}
 					{server.disabled ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Disabled
+							{t("extensions.disabled", { defaultValue: "Disabled" })}
 						</Badge>
 					) : null}
 				</div>
@@ -1356,7 +1426,9 @@ export function CustomizationSectionView({
 						([server.command, ...(server.args ?? [])]
 							.filter(Boolean)
 							.join(" ") ||
-							"No launch command configured.")}
+							t("extensions.noLaunchCommand", {
+								defaultValue: "No launch command configured.",
+							}))}
 				</p>
 				{mcp.settingsPath ? (
 					<p className="truncate text-xs font-mono text-muted-foreground">
@@ -1424,15 +1496,21 @@ export function CustomizationSectionView({
 		<>
 			{chrome === "page" ? (
 				<PageHeader
-					description={sectionDescriptions[activeTab]}
-					title={activeTab}
+					description={t(`extensions.sectionDescriptions.${activeTab}`, {
+						defaultValue: sectionDescriptions[activeTab],
+					})}
+					title={t(`extensions.sections.${activeTab}`, {
+						defaultValue: activeTab,
+					})}
 					meta={<CommandBadge>{sectionCommands[activeTab]}</CommandBadge>}
 					actions={refreshButton}
 				/>
 			) : (
 				<div className="mb-4 flex items-center justify-between gap-3">
 					<p className="text-sm text-muted-foreground">
-						{sectionDescriptions[activeTab]}
+						{t(`extensions.sectionDescriptions.${activeTab}`, {
+							defaultValue: sectionDescriptions[activeTab],
+						})}
 					</p>
 					{refreshButton}
 				</div>
@@ -1452,7 +1530,7 @@ export function CustomizationSectionView({
 									: "text-muted-foreground hover:text-foreground",
 							)}
 						>
-							{tab}
+							{t(`extensions.sections.${tab}`, { defaultValue: tab })}
 							{activeTab === tab && (
 								<span className="absolute inset-x-0 -bottom-px h-0.5 bg-foreground" />
 							)}
@@ -1463,7 +1541,10 @@ export function CustomizationSectionView({
 
 			{errorMessage && (
 				<div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-					Failed to load configuration lists: {errorMessage}
+					{t("extensions.failedToLoadLists", {
+						message: errorMessage,
+						defaultValue: "Failed to load configuration lists: {{message}}",
+					})}
 				</div>
 			)}
 
@@ -1471,7 +1552,7 @@ export function CustomizationSectionView({
 				<div className="mb-4 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-300">
 					<div className="mb-2 flex items-center gap-2 font-medium">
 						<TriangleAlert className="h-4 w-4" />
-						Partial results
+						{t("extensions.partialResults", { defaultValue: "Partial results" })}
 					</div>
 					<ul className="list-disc space-y-1 pl-5">
 						{warnings.map((warning) => (
@@ -1496,7 +1577,7 @@ export function CustomizationSectionView({
 					<div className="grid gap-3">
 						<div className="flex items-center justify-between gap-3">
 							<h3 className="text-base font-semibold text-foreground">
-								Installed
+								{t("extensions.installed", { defaultValue: "Installed" })}
 							</h3>
 							<span className="text-sm text-muted-foreground">
 								{scopedRules.length}
@@ -1518,8 +1599,13 @@ export function CustomizationSectionView({
 											checked
 											onCheckedChange={() => {}}
 											disabled
-											title="Toggling rules isn't supported yet"
-											aria-label={`Toggle ${rule.name}`}
+											title={t("extensions.toggleRulesUnsupported", {
+												defaultValue: "Toggling rules isn't supported yet",
+											})}
+											aria-label={t("extensions.toggleItem", {
+												name: rule.name,
+												defaultValue: "Toggle {{name}}",
+											})}
 										/>
 										{renderLocalItemMenu(
 											{
@@ -1539,7 +1625,7 @@ export function CustomizationSectionView({
 							))}
 							{scopedRules.length === 0 && (
 								<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-									No rules found.
+									{t("extensions.noRules", { defaultValue: "No rules found." })}
 								</p>
 							)}
 						</div>
@@ -1551,15 +1637,19 @@ export function CustomizationSectionView({
 				<div>
 					{hookExecutionLoading && hookExecutionSessionId && (
 						<p className="mb-4 text-xs text-muted-foreground">
-							Execution status is based on hook events in session{" "}
-							<span className="font-mono">{hookExecutionSessionId}</span>.
+							{t("extensions.hookExecutionBefore", {
+								defaultValue:
+									"Execution status is based on hook events in session",
+							})}{" "}
+							<span className="font-mono">{hookExecutionSessionId}</span>
+							{t("extensions.hookExecutionAfter", { defaultValue: "." })}
 						</p>
 					)}
 
 					<div className="grid gap-3">
 						<div className="flex items-center justify-between gap-3">
 							<h3 className="text-base font-semibold text-foreground">
-								Installed
+								{t("extensions.installed", { defaultValue: "Installed" })}
 							</h3>
 							<span className="text-sm text-muted-foreground">
 								{scopedHooks.length}
@@ -1600,8 +1690,13 @@ export function CustomizationSectionView({
 															)}
 														>
 															{executed
-																? `${stats?.count ?? 0} executed`
-																: "never executed"}
+																? t("extensions.executedCount", {
+																		n: stats?.count ?? 0,
+																		defaultValue: "{{n}} executed",
+																	})
+																: t("extensions.neverExecuted", {
+																		defaultValue: "never executed",
+																	})}
 														</Badge>
 													);
 												})()}
@@ -1610,11 +1705,13 @@ export function CustomizationSectionView({
 									</div>
 									{hook.hookEventName ? (
 										<p className="text-xs leading-5 text-muted-foreground">
-											Last run:{" "}
-											{formatExecutionTs(
-												hookExecutionByEvent[hook.hookEventName]?.lastTs ??
-													null,
-											)}
+											{t("extensions.lastRun", {
+												time: formatExecutionTs(
+													hookExecutionByEvent[hook.hookEventName]?.lastTs ??
+														null,
+												),
+												defaultValue: "Last run: {{time}}",
+											})}
 										</p>
 									) : null}
 									<p className="truncate text-xs font-mono text-muted-foreground">
@@ -1624,7 +1721,7 @@ export function CustomizationSectionView({
 							))}
 							{scopedHooks.length === 0 && (
 								<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-									No hooks found.
+									{t("extensions.noHooks", { defaultValue: "No hooks found." })}
 								</p>
 							)}
 						</div>
@@ -1635,11 +1732,13 @@ export function CustomizationSectionView({
 			{activeTab === "Skills" && !catalogPrimitive && (
 				<div>
 					<p className="mb-6 text-sm leading-relaxed text-muted-foreground">
-						Skills can be invoked in chat with{" "}
+						{t("extensions.skillsInvokeBefore", {
+							defaultValue: "Skills can be invoked in chat with",
+						})}{" "}
 						<code className="rounded bg-secondary px-1.5 py-0.5 text-xs font-mono text-foreground">
 							/SKILL
 						</code>
-						.
+						{t("extensions.skillsInvokeAfter", { defaultValue: "." })}
 					</p>
 
 					<div className="flex flex-col gap-3">
@@ -1658,7 +1757,9 @@ export function CustomizationSectionView({
 										{item.name}
 									</h3>
 									<span className="rounded border border-border px-2 py-0.5 text-xs text-muted-foreground">
-										{item.type}
+										{t(`extensions.itemType.${item.type}`, {
+											defaultValue: item.type,
+										})}
 									</span>
 								</div>
 								<p className="mt-2 ml-7 text-xs text-muted-foreground">
@@ -1671,7 +1772,9 @@ export function CustomizationSectionView({
 						))}
 						{commandItems.length === 0 && (
 							<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-								No enabled skills or workflows found.
+								{t("extensions.noEnabledSkills", {
+									defaultValue: "No enabled skills or workflows found.",
+								})}
 							</p>
 						)}
 					</div>
@@ -1681,8 +1784,10 @@ export function CustomizationSectionView({
 			{activeTab === "Agents" && (
 				<div>
 					<p className="mb-6 text-sm leading-relaxed text-muted-foreground">
-						Configured agents discovered from Documents and settings
-						directories.
+						{t("extensions.agentsDescription", {
+							defaultValue:
+								"Configured agents discovered from Documents and settings directories.",
+						})}
 					</p>
 
 					<div className="flex flex-col gap-3">
@@ -1704,7 +1809,9 @@ export function CustomizationSectionView({
 						))}
 						{agents.length === 0 && (
 							<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-								No configured agents found.
+								{t("extensions.noAgents", {
+									defaultValue: "No configured agents found.",
+								})}
 							</p>
 						)}
 					</div>
@@ -1714,19 +1821,26 @@ export function CustomizationSectionView({
 			{activeTab === "Plugins" && !catalogPrimitive && (
 				<div>
 					<p className="mb-6 text-sm leading-relaxed text-muted-foreground">
-						Cline and portable Agent Plugins discovered by the shared Hub.
-						Changes apply when a session is rebuilt or started.
+						{t("extensions.pluginsIntro", {
+							defaultValue:
+								"Cline and portable Agent Plugins discovered by the shared Hub. Changes apply when a session is rebuilt or started.",
+						})}
 					</p>
 
 					<div className="mb-6">
 						<h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Cline Plugins ({clinePlugins.length})
+							{t("extensions.clinePluginsCount", {
+								n: clinePlugins.length,
+								defaultValue: "Cline Plugins ({{n}})",
+							})}
 						</h3>
 						<div className="flex flex-col gap-3">
 							{clinePlugins.map((plugin) => renderPluginCard(plugin))}
 							{clinePlugins.length === 0 && (
 								<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-									No Cline Plugins found.
+									{t("extensions.noClinePlugins", {
+										defaultValue: "No Cline Plugins found.",
+									})}
 								</p>
 							)}
 						</div>
@@ -1734,13 +1848,18 @@ export function CustomizationSectionView({
 
 					<div>
 						<h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Agent Plugins ({agentPlugins.length})
+							{t("extensions.agentPluginsCount", {
+								n: agentPlugins.length,
+								defaultValue: "Agent Plugins ({{n}})",
+							})}
 						</h3>
 						<div className="flex flex-col gap-3">
 							{agentPlugins.map((plugin) => renderPluginCard(plugin))}
 							{agentPlugins.length === 0 && (
 								<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-									No Agent Plugins found.
+									{t("extensions.noAgentPlugins", {
+										defaultValue: "No Agent Plugins found.",
+									})}
 								</p>
 							)}
 						</div>
@@ -1753,10 +1872,14 @@ export function CustomizationSectionView({
 					<div className="relative mb-6 block">
 						<Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 						<Input
-							aria-label="Search tools"
+							aria-label={t("extensions.searchTools", {
+								defaultValue: "Search tools",
+							})}
 							className="h-10 pl-8"
 							onChange={(event) => setToolsSearchQuery(event.target.value)}
-							placeholder="Search tools"
+							placeholder={t("extensions.searchTools", {
+								defaultValue: "Search tools",
+							})}
 							value={toolsSearchQuery}
 						/>
 					</div>
@@ -1764,7 +1887,7 @@ export function CustomizationSectionView({
 					<div className="mb-6 grid gap-3">
 						<div className="flex items-center justify-between gap-3">
 							<h3 className="text-base font-semibold text-foreground">
-								BuiltIn Tools{" "}
+								{t("extensions.builtinTools", { defaultValue: "BuiltIn Tools" })}{" "}
 								<span className="text-muted-foreground">
 									{filteredBuiltinTools.length}
 								</span>
@@ -1787,15 +1910,21 @@ export function CustomizationSectionView({
 									id="builtin-tools-toggle-all"
 									aria-label={
 										allBuiltinToolsEnabled
-											? "Disable all builtin tools"
-											: "Enable all builtin tools"
+											? t("extensions.disableAllBuiltin", {
+													defaultValue: "Disable all builtin tools",
+												})
+											: t("extensions.enableAllBuiltin", {
+													defaultValue: "Enable all builtin tools",
+												})
 									}
 								/>
 								<label
 									className="cursor-pointer"
 									htmlFor="builtin-tools-toggle-all"
 								>
-									{allBuiltinToolsEnabled ? "Disable all" : "Enable all"}
+									{allBuiltinToolsEnabled
+										? t("extensions.disableAll", { defaultValue: "Disable all" })
+										: t("extensions.enableAll", { defaultValue: "Enable all" })}
 								</label>
 							</div>
 						</div>
@@ -1819,12 +1948,17 @@ export function CustomizationSectionView({
 														void setToolEnabled(tool);
 													}}
 													disabled={isToggling}
-													aria-label={`Toggle ${tool.name}`}
+													aria-label={t("extensions.toggleItem", {
+														name: tool.name,
+														defaultValue: "Toggle {{name}}",
+													})}
 												/>
 											</div>
 											<p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
 												{tool.description?.trim() ||
-													"No description available."}
+													t("extensions.noDescription", {
+														defaultValue: "No description available.",
+													})}
 											</p>
 											{tool.id === "web_search" && (
 												<WebSearchProviderGuidance
@@ -1844,8 +1978,12 @@ export function CustomizationSectionView({
 							{filteredBuiltinTools.length === 0 && (
 								<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
 									{builtinTools.length === 0
-										? "No builtin tools found."
-										: "No tools match your search."}
+										? t("extensions.noBuiltinTools", {
+												defaultValue: "No builtin tools found.",
+											})
+										: t("extensions.noToolsMatch", {
+												defaultValue: "No tools match your search.",
+											})}
 								</p>
 							)}
 						</div>
@@ -1854,7 +1992,7 @@ export function CustomizationSectionView({
 					<div className="grid gap-3">
 						<div className="flex items-center justify-between gap-3">
 							<h3 className="text-base font-semibold text-foreground">
-								Plugin Tools{" "}
+								{t("extensions.pluginTools", { defaultValue: "Plugin Tools" })}{" "}
 								<span className="text-muted-foreground">
 									{filteredPluginTools.length}
 								</span>
@@ -1877,15 +2015,21 @@ export function CustomizationSectionView({
 									id="plugin-tools-toggle-all"
 									aria-label={
 										allPluginToolsEnabled
-											? "Disable all plugin tools"
-											: "Enable all plugin tools"
+											? t("extensions.disableAllPlugin", {
+													defaultValue: "Disable all plugin tools",
+												})
+											: t("extensions.enableAllPlugin", {
+													defaultValue: "Enable all plugin tools",
+												})
 									}
 								/>
 								<label
 									className="cursor-pointer"
 									htmlFor="plugin-tools-toggle-all"
 								>
-									{allPluginToolsEnabled ? "Disable all" : "Enable all"}
+									{allPluginToolsEnabled
+										? t("extensions.disableAll", { defaultValue: "Disable all" })
+										: t("extensions.enableAll", { defaultValue: "Enable all" })}
 								</label>
 							</div>
 						</div>
@@ -1918,12 +2062,17 @@ export function CustomizationSectionView({
 														void setToolEnabled(tool);
 													}}
 													disabled={isToggling}
-													aria-label={`Toggle ${tool.name}`}
+													aria-label={t("extensions.toggleItem", {
+														name: tool.name,
+														defaultValue: "Toggle {{name}}",
+													})}
 												/>
 											</div>
 											<p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
 												{tool.description?.trim() ||
-													"No description available."}
+													t("extensions.noDescription", {
+														defaultValue: "No description available.",
+													})}
 											</p>
 										</div>
 									);
@@ -1932,8 +2081,12 @@ export function CustomizationSectionView({
 							{filteredPluginTools.length === 0 && (
 								<p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
 									{pluginTools.length === 0
-										? "No plugin tools found."
-										: "No tools match your search."}
+										? t("extensions.noPluginTools", {
+												defaultValue: "No plugin tools found.",
+											})
+										: t("extensions.noToolsMatch", {
+												defaultValue: "No tools match your search.",
+											})}
 								</p>
 							)}
 						</div>

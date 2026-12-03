@@ -178,3 +178,10 @@ export {
 	type SessionStatusTone,
 } from "./session-status.js";
 export { Switch, type SwitchProps } from "./switch.js";
+export {
+	getUiMessage,
+	registerUiMessages,
+	UiMessagesProvider,
+	useUiMessage,
+	type UiMessageVars,
+} from "./ui-messages.js";

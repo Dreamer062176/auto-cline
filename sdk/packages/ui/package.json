@@ -85,6 +85,7 @@
 		"components/agent-hero-heading.tsx",
 		"components/agent-welcome-hero.css",
 		"components/agent-welcome-hero.tsx",
+		"components/ui-messages.tsx",
 		"components/agent-welcome-hero-pointer.ts",
 		"components/agent-prompt-queue.css",
 		"components/agent-prompt-queue.tsx",

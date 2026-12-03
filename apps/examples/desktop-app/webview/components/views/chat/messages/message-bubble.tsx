@@ -16,6 +16,7 @@ import {
 	UndoIcon,
 } from "lucide-react";
 import { memo, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { resolveCredentialFailureAction } from "@/hooks/chat-session/helpers";
 import type {
@@ -191,6 +192,7 @@ export const MessageBubble = memo(function MessageBubble({
 	reasoningRedacted: boolean;
 	thoughtDurationMilliseconds?: number;
 }) {
+	const { t } = useTranslation("chat");
 	const isUser = message.role === "user";
 	const isError = message.role === "error";
 	const checkpoint = message.meta?.checkpoint;
@@ -328,9 +330,21 @@ export const MessageBubble = memo(function MessageBubble({
 					<MessageActions side="end" visible={keepUserActionsVisible}>
 						{onCopyMessage ? (
 							<MessageAction
-								label={wasCopied ? "Copied user message" : "Copy user message"}
+								label={
+									wasCopied
+										? t("copiedUserMessage", {
+												defaultValue: "Copied user message",
+											})
+										: t("copyUserMessage", {
+												defaultValue: "Copy user message",
+											})
+								}
 								onClick={() => void onCopyMessage(message.id, displayContent)}
-								title={wasCopied ? "Copied" : "Copy message"}
+								title={
+									wasCopied
+										? t("copied", { defaultValue: "Copied" })
+										: t("copyMessage", { defaultValue: "Copy message" })
+								}
 							>
 								{wasCopied ? (
 									<Check className="h-3.5 w-3.5" />
@@ -342,11 +356,15 @@ export const MessageBubble = memo(function MessageBubble({
 						{onEditMessage && runCount && displayContent.trim() ? (
 							<MessageAction
 								disabled={editDisabled || editPending}
-								label="Edit user message"
+								label={t("editUserMessage", {
+									defaultValue: "Edit user message",
+								})}
 								onClick={() =>
 									void onEditMessage(message.id, displayContent, runCount)
 								}
-								title="Edit message and restart from this point"
+								title={t("editMessageRestart", {
+									defaultValue: "Edit message and restart from this point",
+								})}
 							>
 								{editPending ? (
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -358,11 +376,15 @@ export const MessageBubble = memo(function MessageBubble({
 						{checkpoint ? (
 							<MessageAction
 								disabled={restoreDisabled || restorePending}
-								label="Restore checkpoint"
+								label={t("restoreCheckpoint", {
+									defaultValue: "Restore checkpoint",
+								})}
 								onClick={() =>
 									void onRestoreCheckpoint?.(message.id, checkpoint.runCount)
 								}
-								title="Restore checkpoint"
+								title={t("restoreCheckpoint", {
+									defaultValue: "Restore checkpoint",
+								})}
 							>
 								{restorePending ? (
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -392,11 +414,21 @@ export const MessageBubble = memo(function MessageBubble({
 						<MessageAction
 							label={
 								wasCopied
-									? "Copied assistant message"
-									: "Copy assistant message"
+									? t("copiedAssistantMessage", {
+											defaultValue: "Copied assistant message",
+										})
+									: t("copyAssistantMessage", {
+											defaultValue: "Copy assistant message",
+										})
 							}
 							onClick={() => void onCopyMessage(message.id, message.content)}
-							title={wasCopied ? "Copied" : "Copy raw assistant output"}
+							title={
+								wasCopied
+									? t("copied", { defaultValue: "Copied" })
+									: t("copyRawAssistantOutput", {
+											defaultValue: "Copy raw assistant output",
+										})
+							}
 						>
 							{wasCopied ? (
 								<Check className="h-3 w-3" />
@@ -408,9 +440,12 @@ export const MessageBubble = memo(function MessageBubble({
 					{onForkSession ? (
 						<MessageAction
 							disabled={forkDisabled || forkPending}
-							label="Fork session"
+							label={t("forkSession", { defaultValue: "Fork session" })}
 							onClick={() => void onForkSession(message.id)}
-							title="Fork session - copy full message history into a new session"
+							title={t("forkSessionHint", {
+								defaultValue:
+									"Fork session - copy full message history into a new session",
+							})}
 						>
 							{forkPending ? (
 								<Loader2 className="h-3 w-3 animate-spin" />

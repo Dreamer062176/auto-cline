@@ -24,7 +24,7 @@ export function ModelIdInput({
 	};
 
 	return (
-		<div className="flex min-h-11 flex-wrap content-start gap-1.5 rounded-lg border border-border bg-input px-3 py-2 focus-within:ring-1 focus-within:ring-ring">
+		<div className="flex max-h-48 min-h-11 flex-wrap content-start gap-1.5 overflow-y-auto rounded-lg border border-border bg-input px-3 py-2 focus-within:ring-1 focus-within:ring-ring">
 			{models.map((model) => (
 				<span
 					className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary"

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ConnectorLogo } from "@/components/views/settings/composio-connectors-view";
@@ -40,6 +41,7 @@ export function WhatsNewDialog({
 	onShowAllChanges?: () => void;
 	onOpenConnectors: () => void;
 }) {
+	const { t } = useTranslation("common");
 	const spotlight = "spotlight" in release;
 	return (
 		<Dialog onOpenChange={onOpenChange} open={open}>
@@ -57,7 +59,7 @@ export function WhatsNewDialog({
 					style={{ background: HERO_BACKGROUND }}
 				>
 					<p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[oklch(0.88_0.09_315)]">
-						What's new in Cline
+						{t("whatsNewEyebrow", { defaultValue: "What's new in Cline" })}
 					</p>
 					<DialogTitle className="mt-1.5 text-2xl font-semibold tracking-tight text-white">
 						{release.title}
@@ -65,7 +67,14 @@ export function WhatsNewDialog({
 				</div>
 				<div className="px-6 pt-5 pb-5">
 					{spotlight ? (
-						<ConnectorsSpotlight onOpenConnectors={onOpenConnectors} />
+						<ConnectorsSpotlight
+							onOpenConnectors={onOpenConnectors}
+							exampleLabel={t("example", { defaultValue: "Example" })}
+							spotlightCopy={t("connectorsSpotlight", {
+								defaultValue:
+									"Gmail, Slack, Calendar, Linear, Notion, and hundreds more, in one click. Cline pulls context from them and acts on your behalf.",
+							})}
+						/>
 					) : (
 						<ul className="grid grid-cols-2 gap-x-6 gap-y-5">
 							{release.highlights.map((highlight) => (
@@ -90,7 +99,7 @@ export function WhatsNewDialog({
 								type="button"
 								variant="ghost"
 							>
-								See all changes
+								{t("seeAllChanges", { defaultValue: "See all changes" })}
 								<ArrowRight className="size-3.5" />
 							</Button>
 						) : (
@@ -98,12 +107,12 @@ export function WhatsNewDialog({
 						)}
 						{spotlight ? (
 							<Button onClick={onOpenConnectors} type="button">
-								Open Connectors
+								{t("openConnectors", { defaultValue: "Open Connectors" })}
 								<ArrowRight className="size-4" />
 							</Button>
 						) : (
 							<Button onClick={() => onOpenChange(false)} type="button">
-								Get Started
+								{t("getStarted", { defaultValue: "Get Started" })}
 							</Button>
 						)}
 					</div>
@@ -115,8 +124,12 @@ export function WhatsNewDialog({
 
 function ConnectorsSpotlight({
 	onOpenConnectors,
+	exampleLabel,
+	spotlightCopy,
 }: {
 	onOpenConnectors: () => void;
+	exampleLabel: string;
+	spotlightCopy: string;
 }) {
 	const recipe = COMPOSIO_RECIPES.find(
 		(candidate) => candidate.id === "organize-your-day",
@@ -142,8 +155,7 @@ function ConnectorsSpotlight({
 				))}
 			</div>
 			<p className="text-sm leading-relaxed text-muted-foreground">
-				Gmail, Slack, Calendar, Linear, Notion, and hundreds more, in one click.
-				Cline pulls context from them and acts on your behalf.
+				{spotlightCopy}
 			</p>
 			{recipe ? (
 				<button
@@ -153,7 +165,7 @@ function ConnectorsSpotlight({
 				>
 					<span className="flex items-center justify-between">
 						<span className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
-							Example
+							{exampleLabel}
 						</span>
 						<ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
 					</span>

@@ -13,6 +13,7 @@ import {
 import { IconButton } from "./button.js";
 import { useDialogFocus } from "./dialog-focus.js";
 import { hasContent } from "./has-content.js";
+import { useUiMessage } from "./ui-messages.js";
 
 type ContentProps = ComponentProps<typeof DialogPrimitive.Content>;
 
@@ -75,6 +76,7 @@ export function Dialog({
 	onPointerDownOutside,
 	onInteractOutside,
 }: DialogProps) {
+	const closeLabel = useUiMessage("close", "Close");
 	const focus = useDialogFocus({
 		open,
 		focusContent: true,
@@ -190,7 +192,7 @@ export function Dialog({
 					{showCloseButton ? (
 						<IconButton
 							asChild
-							aria-label="Close"
+							aria-label={closeLabel}
 							icon={X}
 							disabled={!dismissible}
 							className="cline-dialog__close"

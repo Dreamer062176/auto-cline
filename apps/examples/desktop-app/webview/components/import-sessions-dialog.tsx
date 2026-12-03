@@ -9,6 +9,7 @@ import {
 	Search,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -74,6 +75,7 @@ export function ImportSessionsDialog({
 	onOpenChange,
 	onImported,
 }: ImportSessionsDialogProps) {
+	const { t } = useTranslation("settings");
 	const [phase, setPhase] = useState<ImportPhase>("loading");
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [sessions, setSessions] = useState<ImportableSession[]>([]);
@@ -231,17 +233,25 @@ export function ImportSessionsDialog({
 			    survives class merging across variants. */}
 			<DialogContent className="grid h-[min(680px,calc(100dvh-2rem))] w-[min(620px,calc(100vw-2rem))] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden sm:max-w-none">
 				<DialogHeader>
-					<DialogTitle>Import sessions</DialogTitle>
+					<DialogTitle>
+						{t("importSessions", { defaultValue: "Import sessions" })}
+					</DialogTitle>
 					<DialogDescription>
-						Bring your conversation history from other coding tools into Cline.
-						Imported sessions appear in your history and can be continued here.
+						{t("importDialogDescription", {
+							defaultValue:
+								"Bring your conversation history from other coding tools into Cline. Imported sessions appear in your history and can be continued here.",
+						})}
 					</DialogDescription>
 				</DialogHeader>
 
 				{phase === "loading" ? (
 					<div className="flex min-h-0 flex-col items-center justify-center gap-3 text-muted-foreground">
 						<Loader2 className="size-5 animate-spin" />
-						<p className="text-sm">Scanning for sessions…</p>
+						<p className="text-sm">
+							{t("importScanningForSessions", {
+								defaultValue: "Scanning for sessions…",
+							})}
+						</p>
 					</div>
 				) : null}
 
@@ -249,17 +259,24 @@ export function ImportSessionsDialog({
 					<div className="flex min-h-0 flex-col gap-3">
 						{scanError ? (
 							<p className="text-sm text-destructive" role="alert">
-								Couldn't scan for sessions: {scanError}
+								{t("importScanFailed", {
+									defaultValue: "Couldn't scan for sessions: {{error}}",
+									error: scanError,
+								})}
 							</p>
 						) : null}
 						{sessions.length === 0 && !scanError ? (
 							<div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-center">
 								<p className="text-sm font-medium text-foreground">
-									No sessions found
+									{t("importNoSessionsFound", {
+										defaultValue: "No sessions found",
+									})}
 								</p>
 								<p className="max-w-sm text-sm text-muted-foreground">
-									Cline looks for local history from Claude Code, Codex, and
-									opencode. Nothing importable turned up on this machine.
+									{t("importNothingFound", {
+										defaultValue:
+											"Cline looks for local history from Claude Code, Codex, and opencode. Nothing importable turned up on this machine.",
+									})}
 								</p>
 							</div>
 						) : null}
@@ -268,16 +285,22 @@ export function ImportSessionsDialog({
 								<div className="relative shrink-0">
 									<Search className="-translate-y-1/2 pointer-events-none absolute left-2.5 top-1/2 size-4 text-muted-foreground" />
 									<Input
-										aria-label="Filter sessions"
+										aria-label={t("importFilterSessions", {
+											defaultValue: "Filter sessions",
+										})}
 										className="h-8 pl-8"
 										onChange={(event) => setQuery(event.target.value)}
-										placeholder="Filter by title or folder"
+										placeholder={t("importFilterPlaceholder", {
+											defaultValue: "Filter by title or folder",
+										})}
 										value={query}
 									/>
 								</div>
 								<div className="flex shrink-0 items-center gap-2 border-b pb-2">
 									<Checkbox
-										aria-label="Select all sessions"
+										aria-label={t("importSelectAllSessions", {
+											defaultValue: "Select all sessions",
+										})}
 										checked={
 											allVisibleSelected
 												? true
@@ -295,11 +318,14 @@ export function ImportSessionsDialog({
 										className="cursor-pointer text-sm text-foreground"
 										htmlFor="import-select-all"
 									>
-										Select all
+										{t("importSelectAll", { defaultValue: "Select all" })}
 									</label>
 									<span className="ml-auto text-xs text-muted-foreground">
-										{selectedVisibleCount} of {visibleSelectableKeys.length}{" "}
-										selected
+										{t("importSelectedOf", {
+											defaultValue: "{{selected}} of {{total}} selected",
+											selected: selectedVisibleCount,
+											total: visibleSelectableKeys.length,
+										})}
 									</span>
 								</div>
 								<div className="min-h-0 flex-1 overflow-y-auto pr-1">
@@ -318,7 +344,10 @@ export function ImportSessionsDialog({
 											<section className="mb-4" key={group.tool}>
 												<div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background py-1.5">
 													<Checkbox
-														aria-label={`Select all ${SESSION_IMPORT_TOOL_LABELS[group.tool]} sessions`}
+														aria-label={t("importSelectAllTool", {
+															defaultValue: "Select all {{tool}} sessions",
+															tool: SESSION_IMPORT_TOOL_LABELS[group.tool],
+														})}
 														checked={
 															allChecked
 																? true
@@ -353,7 +382,10 @@ export function ImportSessionsDialog({
 														<span className="text-xs text-muted-foreground">
 															{group.sessions.length}
 															{selectedInGroup > 0
-																? ` · ${selectedInGroup} selected`
+																? t("importGroupSelected", {
+																		defaultValue: " · {{count}} selected",
+																		count: selectedInGroup,
+																	})
 																: ""}
 														</span>
 														{collapsed ? (
@@ -385,7 +417,11 @@ export function ImportSessionsDialog({
 																	htmlFor={checkboxId}
 																>
 																	<Checkbox
-																		aria-label={`Import "${session.title}"`}
+																		aria-label={t("importSessionNamed", {
+																			defaultValue:
+																				'Import "{{title}}"',
+																			title: session.title,
+																		})}
 																		checked={checked}
 																		className="mt-0.5"
 																		disabled={alreadyImported}
@@ -409,7 +445,9 @@ export function ImportSessionsDialog({
 																					className="shrink-0"
 																					variant="secondary"
 																				>
-																					Imported
+																					{t("imported", {
+																						defaultValue: "Imported",
+																					})}
 																				</Badge>
 																			) : null}
 																		</span>
@@ -423,8 +461,15 @@ export function ImportSessionsDialog({
 																			</span>
 																			<span aria-hidden>·</span>
 																			<span className="shrink-0">
-																				{session.messageCount} message
-																				{session.messageCount === 1 ? "" : "s"}
+																				{session.messageCount === 1
+																					? t("importOneMessage", {
+																							defaultValue: "{{count}} message",
+																							count: session.messageCount,
+																						})
+																					: t("importManyMessages", {
+																							defaultValue: "{{count}} messages",
+																							count: session.messageCount,
+																						})}
 																			</span>
 																			{session.cwd ? (
 																				<>
@@ -446,7 +491,10 @@ export function ImportSessionsDialog({
 									})}
 									{groups.length === 0 ? (
 										<p className="py-8 text-center text-sm text-muted-foreground">
-											No sessions match "{query.trim()}".
+											{t("importNoMatch", {
+												defaultValue: 'No sessions match "{{query}}".',
+												query: query.trim(),
+											})}
 										</p>
 									) : null}
 								</div>
@@ -459,7 +507,11 @@ export function ImportSessionsDialog({
 					<div className="flex min-h-0 flex-col gap-4">
 						<div className="flex flex-col gap-2">
 							<div className="flex items-center justify-between text-sm">
-								<span className="text-foreground">Importing sessions…</span>
+								<span className="text-foreground">
+									{t("importingSessions", {
+										defaultValue: "Importing sessions…",
+									})}
+								</span>
 								<span className="text-muted-foreground">
 									{progress.done} / {progress.total}
 								</span>
@@ -496,12 +548,27 @@ export function ImportSessionsDialog({
 					<div className="flex min-h-0 flex-col gap-3">
 						<p className="text-sm text-foreground">
 							{succeeded.length > 0
-								? `Imported ${succeeded.length} session${succeeded.length === 1 ? "" : "s"}.`
-								: "No sessions were imported."}
+								? succeeded.length === 1
+									? t("importedOneSession", {
+											defaultValue: "Imported {{count}} session.",
+											count: succeeded.length,
+										})
+									: t("importedManySessions", {
+											defaultValue: "Imported {{count}} sessions.",
+											count: succeeded.length,
+										})
+								: t("importNoneImported", {
+										defaultValue: "No sessions were imported.",
+									})}
 							{failures.length > 0
-								? ` ${failures.length} failed.`
+								? t("importFailures", {
+										defaultValue: " {{count}} failed.",
+										count: failures.length,
+									})
 								: succeeded.length > 0
-									? " They're in your history now."
+									? t("importInHistory", {
+											defaultValue: " They're in your history now.",
+										})
 									: ""}
 						</p>
 						{failures.length > 0 ? (
@@ -532,9 +599,15 @@ export function ImportSessionsDialog({
 						<>
 							<span className="mr-auto self-center text-xs text-muted-foreground">
 								{selected.size > 0
-									? `${selected.size} selected`
+									? t("importSelectedCount", {
+											defaultValue: "{{count}} selected",
+											count: selected.size,
+										})
 									: importableCount > 0
-										? `${importableCount} available`
+										? t("importAvailableCount", {
+												defaultValue: "{{count}} available",
+												count: importableCount,
+											})
 										: ""}
 							</span>
 							<Button
@@ -542,26 +615,31 @@ export function ImportSessionsDialog({
 								type="button"
 								variant="ghost"
 							>
-								Cancel
+								{t("cancel", { defaultValue: "Cancel" })}
 							</Button>
 							<Button
 								disabled={selected.size === 0}
 								onClick={() => void startImport()}
 								type="button"
 							>
-								Import{selected.size > 0 ? ` ${selected.size}` : ""}
+								{selected.size > 0
+									? t("importCount", {
+											defaultValue: "Import {{count}}",
+											count: selected.size,
+										})
+									: t("import", { defaultValue: "Import" })}
 							</Button>
 						</>
 					) : null}
 					{phase === "importing" ? (
 						<Button disabled type="button">
 							<Loader2 className="size-4 animate-spin" />
-							Importing…
+							{t("importing", { defaultValue: "Importing…" })}
 						</Button>
 					) : null}
 					{phase === "done" ? (
 						<Button onClick={() => onOpenChange(false)} type="button">
-							Done
+							{t("done", { defaultValue: "Done" })}
 						</Button>
 					) : null}
 				</DialogFooter>

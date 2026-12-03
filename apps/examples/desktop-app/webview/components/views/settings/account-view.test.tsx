@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getClineEnvironmentConfig } from "@cline/shared/browser";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +34,7 @@ afterEach(async () => {
 });
 
 describe("AccountView usage table", () => {
-	it("opens the full usage dashboard from the empty table footer", async () => {
+	it("keeps the account view read-only with a static admin notice (checklist #12)", async () => {
 		invoke.mockImplementation(
 			async (_command: string, args?: Record<string, unknown>) => {
 				switch (args?.operation) {
@@ -50,8 +51,56 @@ describe("AccountView usage table", () => {
 						return { balance: 5_000_000 };
 					case "fetchUserOrganizations":
 						return [];
-					case "fetchUsageTransactions":
+					case "fetchUsageTransactionsWithMeta":
+						return { items: [] };
+					default:
+						return {};
+				}
+			},
+		);
+
+		await act(async () => {
+			root.render(<AccountView />);
+		});
+		await vi.waitFor(() => {
+			expect(container.textContent).toContain("Beatrix");
+		});
+
+		// Read-only account view (checklist #12): the overview balance card shows a
+		// static admin-allocated notice and the dead app.cline.bot billing /
+		// dashboard jumps are gone.
+		expect(container.textContent).toContain(
+			"Credits are allocated by your administrator",
+		);
+		expect(
+			Array.from(container.querySelectorAll("button")).some(
+				(button) => button.textContent?.trim() === "See More",
+			),
+		).toBe(false);
+		expect(openExternalUrl).not.toHaveBeenCalledWith(
+			expect.stringContaining("app.cline.bot/dashboard"),
+		);
+	});
+
+	it("shows an unavailable notice instead of an empty list when usage is degraded (#10)", async () => {
+		invoke.mockImplementation(
+			async (_command: string, args?: Record<string, unknown>) => {
+				switch (args?.operation) {
+					case "fetchMe":
+						return {
+							id: "user-1",
+							email: "beatrix@cline.bot",
+							displayName: "Beatrix",
+							createdAt: "2024-01-01T00:00:00Z",
+							updatedAt: "2024-01-01T00:00:00Z",
+							organizations: [],
+						};
+					case "fetchBalance":
+						return { balance: 5_000_000 };
+					case "fetchUserOrganizations":
 						return [];
+					case "fetchUsageTransactionsWithMeta":
+						return { items: [], degraded: true };
 					default:
 						return {};
 				}
@@ -68,21 +117,12 @@ describe("AccountView usage table", () => {
 		const usageTab = Array.from(container.querySelectorAll("button")).find(
 			(button) => button.textContent === "usage",
 		);
-		expect(usageTab).toBeDefined();
 		await act(async () => usageTab?.click());
 
 		await vi.waitFor(() => {
-			expect(container.textContent).toContain("See More");
-			expect(container.textContent).toContain("No usage transactions yet.");
+			expect(container.textContent).toContain("temporarily unavailable");
+			expect(container.textContent).not.toContain("No usage transactions yet.");
 		});
-		const seeMoreButton = Array.from(container.querySelectorAll("button")).find(
-			(button) => button.textContent?.includes("See More"),
-		);
-		await act(async () => seeMoreButton?.click());
-
-		expect(openExternalUrl).toHaveBeenCalledWith(
-			"https://app.cline.bot/dashboard/usage",
-		);
 	});
 });
 
@@ -124,7 +164,7 @@ describe("AccountView signed-out state", () => {
 		await act(async () => button("Cancel").click());
 		expect(container.textContent).not.toContain("Could not cancel sign-in");
 		expect(button("Sign in").disabled).toBe(false);
-		expect(button("Create account").disabled).toBe(false);
+		expect(container.textContent).not.toContain("Create account");
 		expect(container.textContent).not.toContain("Sign-in cancelled");
 		expect(
 			invoke.mock.calls.filter(([command]) => command === "cline_account"),
@@ -142,7 +182,7 @@ describe("AccountView signed-out state", () => {
 		});
 
 		await vi.waitFor(() => {
-			expect(container.textContent).toContain("Sign in to Cline");
+			expect(container.textContent).toContain("Sign in to Solis");
 		});
 		expect(container.textContent).not.toContain(
 			"No Cline account auth token found",
@@ -197,7 +237,7 @@ describe("AccountView signed-out state", () => {
 		});
 
 		await vi.waitFor(() => {
-			expect(container.textContent).toContain("Sign in to Cline");
+			expect(container.textContent).toContain("Sign in to Solis");
 		});
 		expect(container.textContent).not.toContain("Beatrix");
 	});
@@ -276,12 +316,52 @@ describe("AccountView privacy settings", () => {
 
 		await act(async () => button?.click());
 
+		// The privacy path resolves against the deployment app base URL, which is
+		// the self-hosted auth-server in the decoupled build (not app.cline.bot).
+		const { appBaseUrl } = getClineEnvironmentConfig();
 		expect(openExternalUrl).toHaveBeenCalledWith(
-			"https://app.cline.bot/dashboard/account?tab=privacy",
+			`${appBaseUrl.replace(/\/+$/, "")}/dashboard/account?tab=privacy`,
 		);
 	});
 
 	it("hides the button when the account has no privacy settings path", async () => {
 		expect(await renderSignedIn(undefined)).toBeNull();
+	});
+
+	it("renders the balance in USD dividing the micro-USD value exactly once (#11)", async () => {
+		// 1_234_567 micro-USD must show as $1.23 (single /1e6), never $0.00
+		// (double divide) nor $1,234,567 (no divide). Guards the /1e6 contract.
+		invoke.mockImplementation(
+			async (_command: string, args?: Record<string, unknown>) => {
+				switch (args?.operation) {
+					case "fetchMe":
+						return {
+							id: "user-1",
+							email: "beatrix@cline.bot",
+							displayName: "Beatrix",
+							createdAt: "2024-01-01T00:00:00Z",
+							updatedAt: "2024-01-01T00:00:00Z",
+							organizations: [],
+						};
+					case "fetchBalance":
+						return { balance: 1_234_567 };
+					case "fetchUserOrganizations":
+						return [];
+					case "fetchUsageTransactionsWithMeta":
+						return { items: [] };
+					default:
+						return {};
+				}
+			},
+		);
+
+		await act(async () => {
+			root.render(<AccountView />);
+		});
+
+		await vi.waitFor(() => {
+			expect(container.textContent).toContain("$1.23");
+		});
+		expect(container.textContent).not.toContain("$0.00");
 	});
 });

@@ -2,6 +2,7 @@
 
 import { Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { openExternalUrl } from "@/lib/desktop-client";
 import {
@@ -40,6 +41,7 @@ function StatusLine({
 	refreshing: boolean;
 	onRefresh: () => void;
 }) {
+	const { t } = useTranslation("settings");
 	return (
 		<div className="flex items-center gap-2 text-sm">
 			<span
@@ -54,11 +56,11 @@ function StatusLine({
 			/>
 			<span className="flex-1 text-foreground">{children}</span>
 			<Button
-				aria-label="Check again"
+				aria-label={t("localCheckAgain", { defaultValue: "Check again" })}
 				disabled={refreshing}
 				onClick={onRefresh}
 				size="icon"
-				title="Check again"
+				title={t("localCheckAgain", { defaultValue: "Check again" })}
 				type="button"
 				variant="ghost"
 			>
@@ -69,6 +71,7 @@ function StatusLine({
 }
 
 function CopyableCommand({ command }: { command: string }) {
+	const { t } = useTranslation("settings");
 	const [copied, setCopied] = useState(false);
 	return (
 		<div className="flex items-center gap-2 rounded-md border bg-muted/40 py-1 pr-1 pl-3">
@@ -76,7 +79,7 @@ function CopyableCommand({ command }: { command: string }) {
 				{command}
 			</code>
 			<Button
-				aria-label="Copy command"
+				aria-label={t("localCopyCommand", { defaultValue: "Copy command" })}
 				onClick={() => {
 					void navigator.clipboard.writeText(command).then(() => {
 						setCopied(true);
@@ -88,19 +91,27 @@ function CopyableCommand({ command }: { command: string }) {
 				variant="ghost"
 			>
 				{copied ? <Check /> : <Copy />}
-				{copied ? "Copied" : "Copy"}
+				{copied
+					? t("copied", { defaultValue: "Copied" })
+					: t("copy", { defaultValue: "Copy" })}
 			</Button>
 		</div>
 	);
 }
 
 function OllamaInstallSteps({ platform }: { platform: string }) {
+	const { t } = useTranslation("settings");
 	const download = DOWNLOADS[platform];
 	return (
 		<ol className="flex list-decimal flex-col gap-3 pl-5 text-sm text-muted-foreground marker:text-muted-foreground">
 			<li>
-				<span className="text-foreground">Install Ollama.</span> It's free, open
-				source, and runs models on your own hardware.
+				<span className="text-foreground">
+					{t("installOllamaTitle", { defaultValue: "Install Ollama." })}
+				</span>{" "}
+				{t("installOllamaBody", {
+					defaultValue:
+						"It's free, open source, and runs models on your own hardware.",
+				})}
 				<div className="mt-2 flex flex-col gap-2">
 					{download ? (
 						<div>
@@ -110,7 +121,12 @@ function OllamaInstallSteps({ platform }: { platform: string }) {
 								type="button"
 							>
 								<Download />
-								{download.label}
+								{t(
+									platform === "darwin"
+										? "downloadOllamaMac"
+										: "downloadOllamaWindows",
+									{ defaultValue: download.label },
+								)}
 							</Button>
 						</div>
 					) : (
@@ -118,31 +134,49 @@ function OllamaInstallSteps({ platform }: { platform: string }) {
 					)}
 					{platform === "darwin" ? (
 						<span className="text-xs">
-							Or with Homebrew: <code>brew install ollama</code>
+							{t("orWithHomebrew", { defaultValue: "Or with Homebrew:" })}{" "}
+							<code>brew install ollama</code>
 						</span>
 					) : null}
 				</div>
 			</li>
 			<li>
-				<span className="text-foreground">Open Ollama.</span>{" "}
+				<span className="text-foreground">
+					{t("openOllama", { defaultValue: "Open Ollama." })}
+				</span>{" "}
 				{platform === "linux"
-					? "The installer starts it as a background service."
-					: "It runs in the background from the menu bar or system tray."}
+					? t("ollamaLinuxService", {
+							defaultValue: "The installer starts it as a background service.",
+						})
+					: t("ollamaBackgroundTray", {
+							defaultValue:
+								"It runs in the background from the menu bar or system tray.",
+						})}
 			</li>
 			<li>
-				<span className="text-foreground">Come back here.</span> This page
-				notices Ollama on its own, then you can download a model.
+				<span className="text-foreground">
+					{t("comeBackHere", { defaultValue: "Come back here." })}
+				</span>{" "}
+				{t("comeBackOllama", {
+					defaultValue:
+						"This page notices Ollama on its own, then you can download a model.",
+				})}
 			</li>
 		</ol>
 	);
 }
 
 function LmStudioInstallSteps({ platform }: { platform: string }) {
+	const { t } = useTranslation("settings");
 	return (
 		<ol className="flex list-decimal flex-col gap-3 pl-5 text-sm text-muted-foreground marker:text-muted-foreground">
 			<li>
-				<span className="text-foreground">Install LM Studio.</span> It's free,
-				with its own model browser and chat app.
+				<span className="text-foreground">
+					{t("installLmStudioTitle", { defaultValue: "Install LM Studio." })}
+				</span>{" "}
+				{t("installLmStudioBody", {
+					defaultValue: "It's free, with its own model browser and chat app.",
+				})}
 				<div className="mt-2 flex flex-col gap-2">
 					<div>
 						<Button
@@ -151,11 +185,14 @@ function LmStudioInstallSteps({ platform }: { platform: string }) {
 							type="button"
 						>
 							<Download />
-							Download LM Studio
+							{t("downloadLmStudio", { defaultValue: "Download LM Studio" })}
 						</Button>
 					</div>
 					<span className="text-xs">
-						Or install just the background service, without the app:
+						{t("lmStudioHeadlessHint", {
+							defaultValue:
+								"Or install just the background service, without the app:",
+						})}
 					</span>
 					<CopyableCommand
 						command={
@@ -167,12 +204,21 @@ function LmStudioInstallSteps({ platform }: { platform: string }) {
 				</div>
 			</li>
 			<li>
-				<span className="text-foreground">Open LM Studio once.</span> After
-				that, Cline can start it for you.
+				<span className="text-foreground">
+					{t("openLmStudioOnce", { defaultValue: "Open LM Studio once." })}
+				</span>{" "}
+				{t("openLmStudioOnceBody", {
+					defaultValue: "After that, Cline can start it for you.",
+				})}
 			</li>
 			<li>
-				<span className="text-foreground">Come back here.</span> This page
-				notices LM Studio on its own, then you can download a model.
+				<span className="text-foreground">
+					{t("comeBackHere", { defaultValue: "Come back here." })}
+				</span>{" "}
+				{t("comeBackLmStudio", {
+					defaultValue:
+						"This page notices LM Studio on its own, then you can download a model.",
+				})}
 			</li>
 		</ol>
 	);
@@ -191,6 +237,7 @@ export function LocalRuntimeSetup({
 	onRefresh: () => void;
 	onStart: () => Promise<void>;
 }) {
+	const { t } = useTranslation("settings");
 	const [starting, setStarting] = useState(false);
 	const [startError, setStartError] = useState<string>();
 	const { name, defaultBaseUrl } = LOCAL_RUNTIMES[runtime];
@@ -198,7 +245,10 @@ export function LocalRuntimeSetup({
 	if (!status) {
 		return (
 			<StatusLine onRefresh={onRefresh} refreshing={refreshing} tone="pending">
-				Checking for {name}…
+				{t("localCheckingFor", {
+					defaultValue: "Checking for {{name}}…",
+					name,
+				})}
 			</StatusLine>
 		);
 	}
@@ -211,11 +261,18 @@ export function LocalRuntimeSetup({
 		return (
 			<div className="flex flex-col gap-2">
 				<StatusLine onRefresh={onRefresh} refreshing={refreshing} tone="error">
-					Can't reach {name} at {url}
+					{t("localCantReach", {
+						defaultValue: "Can't reach {{name}} at {{url}}",
+						name,
+						url,
+					})}
 				</StatusLine>
 				<p className="text-sm text-muted-foreground">
-					Make sure the server is running and reachable from this computer, or
-					change the URL under Provider → BYOK → {name}.
+					{t("localReachHint", {
+						defaultValue:
+							"Make sure the server is running and reachable from this computer, or change the URL under Provider → BYOK → {{name}}.",
+						name,
+					})}
 				</p>
 			</div>
 		);
@@ -236,11 +293,16 @@ export function LocalRuntimeSetup({
 		return (
 			<div className="flex flex-col gap-3 rounded-lg border bg-card px-4 py-3">
 				<StatusLine onRefresh={onRefresh} refreshing={refreshing} tone="error">
-					{name} is installed but not running
+					{t("localInstalledNotRunning", {
+						defaultValue: "{{name}} is installed but not running",
+						name,
+					})}
 				</StatusLine>
 				<p className="text-sm text-muted-foreground">
-					Start it to download and run models. It keeps running in the
-					background after you close Cline.
+					{t("localStartHint", {
+						defaultValue:
+							"Start it to download and run models. It keeps running in the background after you close Cline.",
+					})}
 				</p>
 				<div>
 					<Button
@@ -250,7 +312,12 @@ export function LocalRuntimeSetup({
 						type="button"
 					>
 						{starting ? <Loader2 className="animate-spin" /> : <Play />}
-						{starting ? `Starting ${name}…` : `Start ${name}`}
+						{starting
+							? t("localStarting", {
+									defaultValue: "Starting {{name}}…",
+									name,
+								})
+							: t("localStart", { defaultValue: "Start {{name}}", name })}
 					</Button>
 				</div>
 				{startError ? (
@@ -265,7 +332,10 @@ export function LocalRuntimeSetup({
 	return (
 		<div className="flex flex-col gap-3 rounded-lg border bg-card px-4 py-3">
 			<StatusLine onRefresh={onRefresh} refreshing={refreshing} tone="error">
-				{name} isn't installed
+				{t("localNotInstalled", {
+					defaultValue: "{{name}} isn't installed",
+					name,
+				})}
 			</StatusLine>
 			{runtime === "ollama" ? (
 				<OllamaInstallSteps platform={status.hardware.platform} />

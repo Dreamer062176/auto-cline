@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
 	WindowTitleBar,
@@ -21,6 +22,7 @@ export function HubStartupScreen({
 	transport,
 	hub,
 }: ReturnType<typeof useHubStartup>) {
+	const { t } = useTranslation("common");
 	const connected = transport === "connected";
 	const [backendUnresponsive, setBackendUnresponsive] = useState(false);
 	const [exportStatus, setExportStatus] = useState<string | null>(null);
@@ -38,12 +40,19 @@ export function HubStartupScreen({
 	}, [connected]);
 
 	const exportDiagnostics = async () => {
-		setExportStatus("Exporting diagnostics…");
+		setExportStatus(
+			t("exportingDiagnostics", { defaultValue: "Exporting diagnostics…" }),
+		);
 		try {
 			const result = await desktopClient.invoke<{ path: string }>(
 				"export_diagnostics",
 			);
-			setExportStatus(`Diagnostics saved to ${result.path}`);
+			setExportStatus(
+				t("diagnosticsSaved", {
+					path: result.path,
+					defaultValue: "Diagnostics saved to {{path}}",
+				}),
+			);
 		} catch (error) {
 			setExportStatus(error instanceof Error ? error.message : String(error));
 		}
@@ -54,30 +63,42 @@ export function HubStartupScreen({
 		content = (
 			<>
 				<h1 className="text-base font-medium">
-					Cline's desktop backend isn't responding
+					{t("backendUnresponsiveTitle", {
+						defaultValue: "Cline's desktop backend isn't responding",
+					})}
 				</h1>
 				<p className="text-sm text-muted-foreground">
-					Cline keeps trying in the background. Reload to try again now.
+					{t("backendUnresponsiveBody", {
+						defaultValue:
+							"Cline keeps trying in the background. Reload to try again now.",
+					})}
 				</p>
-				<Button onClick={() => window.location.reload()}>Reload</Button>
+				<Button onClick={() => window.location.reload()}>
+					{t("reload", { defaultValue: "Reload" })}
+				</Button>
 			</>
 		);
 	} else if (connected && hub.state === "failed") {
 		content = (
 			<>
 				<h1 className="text-base font-medium">
-					Cline couldn't connect to its Hub
+					{t("hubConnectFailedTitle", {
+						defaultValue: "Cline couldn't connect to its Hub",
+					})}
 				</h1>
 				<p className="text-sm text-muted-foreground">
-					{hub.error} Retry, or export diagnostics and share the file with the
-					Cline team if this keeps happening.
+					{hub.error}{" "}
+					{t("hubRetryHint", {
+						defaultValue:
+							"Retry, or export diagnostics and share the file with the Cline team if this keeps happening.",
+					})}
 				</p>
 				<div className="flex gap-2">
 					<Button onClick={() => void desktopClient.invoke("retry_hub")}>
-						Retry
+						{t("retry", { defaultValue: "Retry" })}
 					</Button>
 					<Button variant="outline" onClick={() => void exportDiagnostics()}>
-						Export diagnostics
+						{t("exportDiagnostics", { defaultValue: "Export diagnostics" })}
 					</Button>
 				</div>
 				{exportStatus ? (
@@ -95,7 +116,7 @@ export function HubStartupScreen({
 					className="size-6 animate-spin text-muted-foreground"
 				/>
 				<output className="text-sm text-muted-foreground">
-					Starting Cline…
+					{t("startingCline", { defaultValue: "Starting Cline…" })}
 				</output>
 			</>
 		);

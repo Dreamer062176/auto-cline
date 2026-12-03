@@ -2,6 +2,7 @@
 
 import { ChevronRight, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import {
 	Collapsible,
@@ -52,9 +53,6 @@ const LOAD_CONFIG_LABELS: Record<string, string> = {
 	num_experts: "Active experts",
 	speculative_draft_model: "Draft model",
 };
-
-const formatConfigValue = (value: string | number | boolean) =>
-	typeof value === "boolean" ? (value ? "On" : "Off") : value.toLocaleString();
 
 const CAPABILITY_LABELS: Record<string, string> = {
 	completion: "Chat",
@@ -136,8 +134,8 @@ function TextBlock({ title, text }: { title: string; text: string }) {
 	);
 }
 
-const formatTokens = (tokens: number) =>
-	tokens > 0 ? `${tokens.toLocaleString()} tokens` : "";
+const formatTokenCount = (tokens: number) =>
+	tokens > 0 ? tokens.toLocaleString() : "";
 
 export function LocalModelDetailsDialog({
 	runtime,
@@ -155,6 +153,7 @@ export function LocalModelDetailsDialog({
 	running: LocalModelsStatus["running"][number] | undefined;
 	onOpenChange: (open: boolean) => void;
 }) {
+	const { t } = useTranslation("settings");
 	const [details, setDetails] = useState<LocalModelDetails>();
 	const [error, setError] = useState<string>();
 	const isOllama = runtime === "ollama";
@@ -198,8 +197,11 @@ export function LocalModelDetailsDialog({
 				<DialogHeader>
 					<DialogTitle className="font-mono text-base">{model}</DialogTitle>
 					<DialogDescription>
-						The settings {LOCAL_RUNTIMES[runtime].name} runs this model with.
-						They're read-only for now.
+						{t("localDetailsIntro", {
+							defaultValue:
+								"The settings {{name}} runs this model with. They're read-only for now.",
+							name: LOCAL_RUNTIMES[runtime].name,
+						})}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -210,94 +212,175 @@ export function LocalModelDetailsDialog({
 				) : !details ? (
 					<div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" />
-						Reading model details…
+						{t("localReadingDetails", {
+							defaultValue: "Reading model details…",
+						})}
 					</div>
 				) : (
 					<div className="flex flex-col gap-6">
-						<Section title="Model">
+						<Section title={t("localSectionModel", { defaultValue: "Model" })}>
 							<div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-								<Fact label="Architecture" value={details.architecture} />
-								<Fact label="Parameters" value={details.parameterSize} />
-								<Fact label="Quantization" value={details.quantization} />
-								<Fact label="Size on disk" value={formatGb(sizeBytes)} />
 								<Fact
-									label="Max context"
-									value={formatTokens(details.contextLength)}
+									label={t("localArchitecture", {
+										defaultValue: "Architecture",
+									})}
+									value={details.architecture}
+								/>
+								<Fact
+									label={t("localParameters", { defaultValue: "Parameters" })}
+									value={details.parameterSize}
+								/>
+								<Fact
+									label={t("localQuantization", {
+										defaultValue: "Quantization",
+									})}
+									value={details.quantization}
+								/>
+								<Fact
+									label={t("localSizeOnDisk", { defaultValue: "Size on disk" })}
+									value={formatGb(sizeBytes)}
+								/>
+								<Fact
+									label={t("localMaxContext", { defaultValue: "Max context" })}
+									value={
+										details.contextLength > 0
+											? t("localTokenCount", {
+													defaultValue: "{{count}} tokens",
+													count: formatTokenCount(details.contextLength),
+												})
+											: ""
+									}
 								/>
 								{isOllama ? (
 									<>
 										<Fact
-											label="Embedding size"
+											label={t("localEmbeddingSize", {
+												defaultValue: "Embedding size",
+											})}
 											value={details.embeddingLength || ""}
 										/>
-										<Fact label="Layers" value={details.layers || ""} />
+										<Fact
+											label={t("localLayers", { defaultValue: "Layers" })}
+											value={details.layers || ""}
+										/>
 									</>
 								) : null}
-								<Fact label="Format" value={details.format.toUpperCase()} />
+								<Fact
+									label={t("localFormat", { defaultValue: "Format" })}
+									value={details.format.toUpperCase()}
+								/>
 							</div>
 							{details.capabilities.length > 0 ? (
 								<div className="flex flex-wrap gap-1.5">
 									{details.capabilities.map((capability) => (
 										<Badge key={capability} variant="muted">
-											{CAPABILITY_LABELS[capability] ?? capability}
+											{CAPABILITY_LABELS[capability]
+												? t(`localDetailCapability.${capability}`, {
+														defaultValue: CAPABILITY_LABELS[capability],
+													})
+												: capability}
 										</Badge>
 									))}
 								</div>
 							) : null}
 						</Section>
 
-						<Section title="How Cline runs it">
+						<Section
+							title={t("localHowClineRunsIt", {
+								defaultValue: "How Cline runs it",
+							})}
+						>
 							<div className="grid gap-3 sm:grid-cols-2">
 								<ReadOnlyField
 									hint={
 										details.contextLength > 0
-											? `The model supports up to ${details.contextLength.toLocaleString()}. Larger windows need more memory.`
+											? t("localContextHint", {
+													defaultValue:
+														"The model supports up to {{count}}. Larger windows need more memory.",
+													count: details.contextLength.toLocaleString(),
+												})
 											: undefined
 									}
-									label="Context window"
+									label={t("localContextWindow", {
+										defaultValue: "Context window",
+									})}
 									option={isOllama ? "num_ctx" : "context_length"}
-									value={formatTokens(contextWindow)}
+									value={
+										contextWindow > 0
+											? t("localTokenCount", {
+													defaultValue: "{{count}} tokens",
+													count: formatTokenCount(contextWindow),
+												})
+											: ""
+									}
 								/>
 								{isOllama ? (
 									<ReadOnlyField
-										hint="Set with OLLAMA_KEEP_ALIVE on the Ollama server."
-										label="Keep loaded"
+										hint={t("localKeepAliveHint", {
+											defaultValue:
+												"Set with OLLAMA_KEEP_ALIVE on the Ollama server.",
+										})}
+										label={t("localKeepLoaded", { defaultValue: "Keep loaded" })}
 										option="keep_alive"
 										value={
 											running?.expiresAtMs &&
 											isPinnedLoaded(running.expiresAtMs)
-												? "Until unloaded"
-												: "5 minutes after last use (Ollama default)"
+												? t("localUntilUnloaded", {
+														defaultValue: "Until unloaded",
+													})
+												: t("localOllamaKeepDefault", {
+														defaultValue:
+															"5 minutes after last use (Ollama default)",
+													})
 										}
 									/>
 								) : (
 									<ReadOnlyField
-										hint="Models LM Studio loads on its own unload after an hour idle."
-										label="Keep loaded"
-										value="Until unloaded, when loaded from Cline"
+										hint={t("localLmStudioIdleHint", {
+											defaultValue:
+												"Models LM Studio loads on its own unload after an hour idle.",
+										})}
+										label={t("localKeepLoaded", { defaultValue: "Keep loaded" })}
+										value={t("localUntilUnloadedFromCline", {
+											defaultValue: "Until unloaded, when loaded from Cline",
+										})}
 									/>
 								)}
 								<ReadOnlyField
-									label="Thinking"
+									label={t("localThinking", { defaultValue: "Thinking" })}
 									option={isOllama ? "think" : undefined}
 									value={
 										supportsThinking
-											? "Follows the composer's Thinking level"
-											: "Not supported by this model"
+											? t("localThinkingFollows", {
+													defaultValue:
+														"Follows the composer's Thinking level",
+												})
+											: t("localThinkingUnsupported", {
+													defaultValue: "Not supported by this model",
+												})
 									}
 								/>
 								{isOllama ? (
 									<ReadOnlyField
-										hint="Includes loading the model, so large models on slow hardware can hit it."
-										label="Response timeout"
-										value="5 minutes to start responding (default)"
+										hint={t("localTimeoutHint", {
+											defaultValue:
+												"Includes loading the model, so large models on slow hardware can hit it.",
+										})}
+										label={t("localResponseTimeout", {
+											defaultValue: "Response timeout",
+										})}
+										value={t("localResponseTimeoutValue", {
+											defaultValue: "5 minutes to start responding (default)",
+										})}
 									/>
 								) : null}
 							</div>
 						</Section>
 
 						{isOllama ? null : (
-							<Section title="Load settings">
+							<Section
+								title={t("localLoadSettings", { defaultValue: "Load settings" })}
+							>
 								{details.loadConfig ? (
 									<div className="grid gap-3 sm:grid-cols-2">
 										{Object.entries(LOAD_CONFIG_LABELS).map(([key, label]) => {
@@ -305,44 +388,76 @@ export function LocalModelDetailsDialog({
 											return value === undefined || value === "" ? null : (
 												<ReadOnlyField
 													key={key}
-													label={label}
+													label={t(`localLoadConfig.${key}`, {
+														defaultValue: label,
+													})}
 													option={key}
-													value={formatConfigValue(value)}
+													value={
+														typeof value === "boolean"
+															? value
+																? t("localOn", { defaultValue: "On" })
+																: t("localOff", { defaultValue: "Off" })
+															: value.toLocaleString()
+													}
 												/>
 											);
 										})}
 									</div>
 								) : (
 									<p className="text-sm text-muted-foreground">
-										Load the model to see the settings LM Studio loads it with.
+										{t("localLoadToSeeSettings", {
+											defaultValue:
+												"Load the model to see the settings LM Studio loads it with.",
+										})}
 									</p>
 								)}
 								<p className="text-xs text-muted-foreground">
-									Defaults for sampling and loading are set per model in LM
-									Studio's My Models.
+									{t("localLmStudioDefaults", {
+										defaultValue:
+											"Defaults for sampling and loading are set per model in LM Studio's My Models.",
+									})}
 								</p>
 							</Section>
 						)}
 
 						{isOllama ? (
 							<>
-								<Section title="Sampling">
+								<Section
+									title={t("localSampling", { defaultValue: "Sampling" })}
+								>
 									<div className="grid gap-3 sm:grid-cols-2">
 										{SAMPLING_OPTIONS.map((option) => {
 											const value = parameters[option.key]?.join(", ");
 											return (
 												<ReadOnlyField
-													hint={value ? "Set by the model" : "Ollama default"}
+													hint={
+														value
+															? t("localSetByModel", {
+																	defaultValue: "Set by the model",
+																})
+															: t("localOllamaDefault", {
+																	defaultValue: "Ollama default",
+																})
+													}
 													key={option.key}
-													label={option.label}
+													label={t(`localSamplingOption.${option.key}`, {
+														defaultValue: option.label,
+													})}
 													option={option.key}
-													value={value ?? option.fallback}
+													value={
+														value ??
+														t(`localSamplingFallback.${option.key}`, {
+															defaultValue: option.fallback,
+														})
+													}
 												/>
 											);
 										})}
 										{extraParameters.map(([key, values]) => (
 											<ReadOnlyField
-												hint="Set by the model"
+												hint={t("localSetByModel", {
+													defaultValue: "Set by the model",
+												})}
 												key={key}
 												label={key}
 												value={values.join(", ")}
@@ -352,7 +467,9 @@ export function LocalModelDetailsDialog({
 									{parameters.stop?.length ? (
 										<div className="flex flex-col gap-1">
 											<span className="flex items-baseline justify-between text-xs text-foreground">
-												Stop sequences
+												{t("localStopSequences", {
+													defaultValue: "Stop sequences",
+												})}
 												<code className="text-[11px] text-muted-foreground">
 													stop
 												</code>
@@ -371,26 +488,41 @@ export function LocalModelDetailsDialog({
 									) : null}
 								</Section>
 
-								<Section title="Advanced">
+								<Section
+									title={t("localAdvanced", { defaultValue: "Advanced" })}
+								>
 									<div className="flex flex-col gap-2">
 										{details.template ? (
 											<TextBlock
 												text={details.template}
-												title="Prompt template"
+												title={t("localPromptTemplate", {
+													defaultValue: "Prompt template",
+												})}
 											/>
 										) : null}
 										{details.system ? (
-											<TextBlock text={details.system} title="System prompt" />
+											<TextBlock
+												text={details.system}
+												title={t("localSystemPrompt", {
+													defaultValue: "System prompt",
+												})}
+											/>
 										) : null}
 										{details.modelfile ? (
 											<TextBlock text={details.modelfile} title="Modelfile" />
 										) : null}
 										{details.license ? (
-											<TextBlock text={details.license} title="License" />
+											<TextBlock
+												text={details.license}
+												title={t("localLicense", { defaultValue: "License" })}
+											/>
 										) : null}
 									</div>
 									<p className="text-xs text-muted-foreground">
-										To change these, build your own variant of the model from a{" "}
+										{t("localModelfileBefore", {
+											defaultValue:
+												"To change these, build your own variant of the model from a",
+										})}{" "}
 										<button
 											className="text-primary underline-offset-4 hover:underline"
 											onClick={() => void openExternalUrl(MODELFILE_DOCS_URL)}
@@ -398,8 +530,12 @@ export function LocalModelDetailsDialog({
 										>
 											Modelfile
 										</button>{" "}
-										with <code>ollama create</code>. It then shows up under
-										Downloaded models.
+										{t("localModelfileWith", { defaultValue: "with" })}{" "}
+										<code>ollama create</code>
+										{t("localModelfileTail", {
+											defaultValue:
+												". It then shows up under Downloaded models.",
+										})}
 									</p>
 								</Section>
 							</>

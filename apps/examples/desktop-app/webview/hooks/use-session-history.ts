@@ -6,6 +6,11 @@ import { normalizeTitle } from "@/components/utils";
 import { toast } from "@/hooks/use-toast";
 import { humanizeCloudSessionError } from "@/lib/cloud-session-error";
 import { desktopClient } from "@/lib/desktop-client";
+import { i18n } from "@/lib/i18n";
+
+function sessionText(key: string, defaultValue: string): string {
+	return i18n.t(key, { ns: "sessions", defaultValue });
+}
 import type {
 	SessionHistoryItem,
 	SessionHistoryStatus,
@@ -1577,7 +1582,7 @@ export function useSessionHistory({
 			} catch (error) {
 				toast({
 					variant: "destructive",
-					title: "Rename failed",
+					title: sessionText("renameFailed", "Rename failed"),
 					// Cloud failures arrive as a machine envelope; never show it raw.
 					description: humanizeCloudSessionError(
 						error instanceof Error
@@ -1638,11 +1643,17 @@ export function useSessionHistory({
 				applyPinned(!pinned);
 				toast({
 					variant: "destructive",
-					title: pinned ? "Pin failed" : "Unpin failed",
+					title: sessionText(
+						pinned ? "pinFailed" : "unpinFailed",
+						pinned ? "Pin failed" : "Unpin failed",
+					),
 					description:
 						error instanceof Error
 							? error.message
-							: "The session could not be updated.",
+							: sessionText(
+									"sessionNotUpdated",
+									"The session could not be updated.",
+								),
 				});
 				return false;
 			}
@@ -1706,11 +1717,14 @@ export function useSessionHistory({
 			} catch (error) {
 				toast({
 					variant: "destructive",
-					title: "Fork failed",
+					title: sessionText("forkFailed", "Fork failed"),
 					description:
 						error instanceof Error
 							? error.message
-							: "The session could not be forked.",
+							: sessionText(
+									"sessionNotForked",
+									"The session could not be forked.",
+								),
 				});
 				return false;
 			} finally {
@@ -1755,11 +1769,14 @@ export function useSessionHistory({
 			} catch (error) {
 				toast({
 					variant: "destructive",
-					title: "Delete failed",
+					title: sessionText("deleteFailed", "Delete failed"),
 					description: humanizeCloudSessionError(
 						error instanceof Error
 							? error.message
-							: "The session could not be removed from local history.",
+							: sessionText(
+									"sessionNotRemoved",
+									"The session could not be removed from local history.",
+								),
 					),
 				});
 				return false;
@@ -1791,8 +1808,14 @@ export function useSessionHistory({
 				if (!loaded) {
 					toast({
 						variant: "destructive",
-						title: "Could not load more sessions",
-						description: "Session history is unavailable right now.",
+						title: sessionText(
+							"loadMoreFailed",
+							"Could not load more sessions",
+						),
+						description: sessionText(
+							"historyUnavailable",
+							"Session history is unavailable right now.",
+						),
 					});
 				}
 				return loaded;

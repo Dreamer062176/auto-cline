@@ -14,6 +14,7 @@ import {
 	Trash2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -159,6 +160,7 @@ export function ConnectorActionButton({
 	/** Opens the detail dialog; used by the View state in list rows. */
 	onView?: () => void;
 }) {
+	const { t } = useTranslation("connectors");
 	if (status === "connected") {
 		if (!showUninstall) {
 			return (
@@ -171,7 +173,7 @@ export function ConnectorActionButton({
 					type="button"
 					variant="default"
 				>
-					View
+					{t("view", { defaultValue: "View" })}
 				</Button>
 			);
 		}
@@ -191,7 +193,7 @@ export function ConnectorActionButton({
 				) : (
 					<Trash2 className="size-4" />
 				)}
-				Uninstall
+				{t("uninstall", { defaultValue: "Uninstall" })}
 			</Button>
 		);
 	}
@@ -207,7 +209,7 @@ export function ConnectorActionButton({
 				variant="ghost"
 			>
 				<Loader2 className="size-4 animate-spin" />
-				Cancel
+				{t("cancel", { defaultValue: "Cancel" })}
 			</Button>
 		);
 	}
@@ -223,7 +225,7 @@ export function ConnectorActionButton({
 			variant="default"
 		>
 			{busy ? <Loader2 className="size-4 animate-spin" /> : null}
-			Install
+			{t("install", { defaultValue: "Install" })}
 		</Button>
 	);
 }
@@ -249,6 +251,7 @@ export function ComposioConnectorsView({
 		onOpenDetails: () => void;
 	}) => ReactNode;
 }) {
+	const { t } = useTranslation("connectors");
 	const {
 		status,
 		statusBySlug,
@@ -406,7 +409,10 @@ export function ComposioConnectorsView({
 	if (loadError && !status) {
 		return (
 			<p className="select-text text-sm text-destructive" role="alert">
-				Failed to load connectors: {loadError}
+				{t("failedToLoad", {
+					message: loadError,
+					defaultValue: "Failed to load connectors: {{message}}",
+				})}
 			</p>
 		);
 	}
@@ -414,7 +420,9 @@ export function ComposioConnectorsView({
 	if (!status) {
 		return (
 			<output
-				aria-label="Loading connectors"
+				aria-label={t("loadingConnectors", {
+					defaultValue: "Loading connectors",
+				})}
 				className="flex items-center justify-center py-16"
 			>
 				<Loader2 className="size-6 animate-spin text-muted-foreground" />
@@ -431,7 +439,7 @@ export function ComposioConnectorsView({
 		// The Marketplace hides its connector section in this case.
 		return (
 			<p className="text-sm text-muted-foreground">
-				Connectors aren&apos;t available.
+				{t("notAvailable", { defaultValue: "Connectors aren't available." })}
 			</p>
 		);
 	}
@@ -472,7 +480,9 @@ export function ComposioConnectorsView({
 	const catalogList =
 		catalogLoading && !catalog ? (
 			<output
-				aria-label="Loading connector catalog"
+				aria-label={t("loadingCatalog", {
+					defaultValue: "Loading connector catalog",
+				})}
 				className="flex items-center justify-center py-10"
 			>
 				<Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -488,7 +498,7 @@ export function ComposioConnectorsView({
 					type="button"
 					variant="outline"
 				>
-					Retry
+					{t("retry", { defaultValue: "Retry" })}
 				</Button>
 			</div>
 		) : (
@@ -537,8 +547,14 @@ export function ComposioConnectorsView({
 					{visibleCatalog.length === 0 ? (
 						<p className="py-4 text-sm text-muted-foreground">
 							{trimmedQuery
-								? `No connectors match "${query.trim()}".`
-								: "No connectors are available for your account yet."}
+								? t("noMatch", {
+										query: query.trim(),
+										defaultValue: 'No connectors match "{{query}}".',
+									})
+								: t("noneAvailable", {
+										defaultValue:
+											"No connectors are available for your account yet.",
+									})}
 						</p>
 					) : null}
 				</div>
@@ -547,8 +563,12 @@ export function ComposioConnectorsView({
 				) : null}
 				{!appendOnScroll && hiddenCount > 0 ? (
 					<p className="text-xs text-muted-foreground">
-						Showing the {CATALOG_PREVIEW_COUNT} most-used connectors — search to
-						find {hiddenCount} more.
+						{t("catalogPreview", {
+							shown: CATALOG_PREVIEW_COUNT,
+							hidden: hiddenCount,
+							defaultValue:
+								"Showing the {{shown}} most-used connectors — search to find {{hidden}} more.",
+						})}
 					</p>
 				) : null}
 			</>
@@ -570,11 +590,13 @@ export function ComposioConnectorsView({
 				<div className="grid gap-4">
 					<div className="flex items-center justify-between gap-3">
 						<p className="text-sm text-muted-foreground">
-							Connect your accounts to give Cline tools for your favorite apps.
-							Tools become available in new sessions.
+							{t("installedIntro", {
+								defaultValue:
+									"Connect your accounts to give Cline tools for your favorite apps. Tools become available in new sessions.",
+							})}
 						</p>
 						<Button
-							aria-label="Refresh connectors"
+							aria-label={t("refresh", { defaultValue: "Refresh connectors" })}
 							disabled={refreshing}
 							onClick={() => void refresh()}
 							size="sm"
@@ -588,7 +610,10 @@ export function ComposioConnectorsView({
 					</div>
 					{loadError ? (
 						<p className="text-xs text-destructive" role="alert">
-							Failed to refresh connectors: {loadError}
+							{t("failedToRefresh", {
+								message: loadError,
+								defaultValue: "Failed to refresh connectors: {{message}}",
+							})}
 						</p>
 					) : null}
 				</div>
@@ -596,7 +621,7 @@ export function ComposioConnectorsView({
 				<section className="grid min-w-0 gap-3">
 					<div className="flex items-center justify-between gap-3">
 						<h2 className="text-base font-semibold text-foreground">
-							Installed
+							{t("installed", { defaultValue: "Installed" })}
 						</h2>
 						<span className="text-sm text-muted-foreground">
 							{installedEntries.length}
@@ -606,10 +631,14 @@ export function ComposioConnectorsView({
 						<div className="relative">
 							<Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
-								aria-label="Search installed connectors"
+								aria-label={t("searchInstalled", {
+									defaultValue: "Search installed connectors",
+								})}
 								className="h-10 pl-8"
 								onChange={(event) => setInstalledQuery(event.target.value)}
-								placeholder="Search installed connectors"
+								placeholder={t("searchInstalled", {
+									defaultValue: "Search installed connectors",
+								})}
 								value={installedQuery}
 							/>
 						</div>
@@ -637,8 +666,15 @@ export function ComposioConnectorsView({
 					) : (
 						<div className="rounded-lg border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
 							{trimmedInstalledQuery
-								? `No installed connectors match "${installedQuery.trim()}".`
-								: "No connectors installed. Install a connector below or ask Cline about it in a task."}
+								? t("noInstalledMatch", {
+										query: installedQuery.trim(),
+										defaultValue:
+											'No installed connectors match "{{query}}".',
+									})
+								: t("noneInstalled", {
+										defaultValue:
+											"No connectors installed. Install a connector below or ask Cline about it in a task.",
+									})}
 						</div>
 					)}
 				</section>
@@ -648,11 +684,13 @@ export function ComposioConnectorsView({
 						<div className="flex items-center justify-between gap-3">
 							<div className="grid gap-0.5">
 								<h2 className="text-base font-semibold text-foreground">
-									Suggested
+									{t("suggested", { defaultValue: "Suggested" })}
 								</h2>
 								<p className="text-xs text-muted-foreground">
-									Connector combinations that work well together. Install the
-									ones you are missing to unlock the workflow.
+									{t("suggestedBlurb", {
+										defaultValue:
+											"Connector combinations that work well together. Install the ones you are missing to unlock the workflow.",
+									})}
 								</p>
 							</div>
 							<span className="text-sm text-muted-foreground">
@@ -677,7 +715,9 @@ export function ComposioConnectorsView({
 
 				<section className="grid min-w-0 gap-3">
 					<div className="flex items-center justify-between gap-3">
-						<h2 className="text-base font-semibold text-foreground">Browse</h2>
+						<h2 className="text-base font-semibold text-foreground">
+							{t("browse", { defaultValue: "Browse" })}
+						</h2>
 						{catalog ? (
 							<span className="text-sm text-muted-foreground">
 								{matchingCatalog.length}
@@ -688,10 +728,14 @@ export function ComposioConnectorsView({
 						<div className="relative">
 							<Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
-								aria-label="Search all connectors"
+								aria-label={t("searchAll", {
+									defaultValue: "Search all connectors",
+								})}
 								className="h-10 pl-8"
 								onChange={(event) => setLocalQuery(event.target.value)}
-								placeholder="Search all connectors"
+								placeholder={t("searchAll", {
+									defaultValue: "Search all connectors",
+								})}
 								value={localQuery}
 							/>
 						</div>
@@ -709,9 +753,13 @@ export function ComposioConnectorsView({
 			{!renderItem ? (
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<p className="text-sm text-muted-foreground">
-						<Badge className="mr-1">Beta</Badge>Connect your accounts to give
-						Cline tools for your favorite apps. Tools will become available in
-						new sessions.
+						<Badge className="mr-1">
+							{t("beta", { defaultValue: "Beta" })}
+						</Badge>
+						{t("betaIntro", {
+							defaultValue:
+								"Connect your accounts to give Cline tools for your favorite apps. Tools will become available in new sessions.",
+						})}
 					</p>
 					{searchQuery === undefined ? (
 						<div className="relative">
@@ -719,8 +767,12 @@ export function ComposioConnectorsView({
 							<Input
 								className="h-8 w-64 pl-8"
 								onChange={(event) => setLocalQuery(event.target.value)}
-								aria-label="Search connectors"
-								placeholder="Search connectors"
+								aria-label={t("searchConnectors", {
+									defaultValue: "Search connectors",
+								})}
+								placeholder={t("searchConnectors", {
+									defaultValue: "Search connectors",
+								})}
 								value={query}
 							/>
 						</div>
@@ -755,6 +807,7 @@ function ConnectorsUnavailable({
 	onRefresh: () => Promise<void>;
 	refreshing: boolean;
 }) {
+	const { t } = useTranslation("connectors");
 	const { user, accountReady, refreshAccount } = useAccount();
 	const [signingIn, setSigningIn] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -780,7 +833,7 @@ function ConnectorsUnavailable({
 	if (!signedIn && !accountReady) {
 		return (
 			<output
-				aria-label="Loading account"
+				aria-label={t("loadingAccount", { defaultValue: "Loading account" })}
 				className="flex items-center justify-center py-16"
 			>
 				<Loader2 className="size-6 animate-spin text-muted-foreground" />
@@ -803,13 +856,24 @@ function ConnectorsUnavailable({
 				<div className="grid gap-2">
 					<h2 className="text-lg font-semibold text-foreground">
 						{signedIn
-							? "Connectors aren't enabled for your account yet"
-							: "Sign in to Cline to use connectors"}
+							? t("notEnabledTitle", {
+									defaultValue:
+										"Connectors aren't enabled for your account yet",
+								})
+							: t("signInTitle", {
+									defaultValue: "Sign in to Cline to use connectors",
+								})}
 					</h2>
 					<p className="text-sm text-muted-foreground">
 						{signedIn
-							? "Connectors are rolling out in beta. Once your Cline account has access, Gmail, Slack, GitHub, and hundreds of other apps will show up here with one-click install."
-							: "Connectors give Cline tools for Gmail, Slack, GitHub, and hundreds of other apps with a quick sign-in to each, no API keys. They require a Cline account."}
+							? t("notEnabledBody", {
+									defaultValue:
+										"Connectors are rolling out in beta. Once your Cline account has access, Gmail, Slack, GitHub, and hundreds of other apps will show up here with one-click install.",
+								})
+							: t("signInBody", {
+									defaultValue:
+										"Connectors give Cline tools for Gmail, Slack, GitHub, and hundreds of other apps with a quick sign-in to each, no API keys. They require a Cline account.",
+								})}
 					</p>
 				</div>
 				{signedIn ? (
@@ -821,7 +885,7 @@ function ConnectorsUnavailable({
 						variant="outline"
 					>
 						<RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
-						Check again
+						{t("checkAgain", { defaultValue: "Check again" })}
 					</Button>
 				) : (
 					<div className="flex flex-wrap items-center justify-center gap-2">
@@ -836,7 +900,11 @@ function ConnectorsUnavailable({
 							) : (
 								<LogIn className="size-4" />
 							)}
-							{signingIn ? "Waiting for browser…" : "Sign in"}
+							{signingIn
+								? t("waitingForBrowser", {
+										defaultValue: "Waiting for browser…",
+									})
+								: t("signIn", { defaultValue: "Sign in" })}
 						</Button>
 						<Button
 							onClick={() => void openExternalUrl(CREATE_ACCOUNT_URL)}
@@ -844,14 +912,16 @@ function ConnectorsUnavailable({
 							type="button"
 							variant="outline"
 						>
-							Create account
+							{t("createAccount", { defaultValue: "Create account" })}
 							<ExternalLink className="size-4" />
 						</Button>
 					</div>
 				)}
 				{signingIn && deviceUserCode ? (
 					<p className="text-sm text-muted-foreground">
-						Confirm this code in your browser:{" "}
+						{t("confirmCode", {
+							defaultValue: "Confirm this code in your browser:",
+						})}{" "}
 						<span className="font-mono font-medium text-foreground">
 							{deviceUserCode}
 						</span>
@@ -945,12 +1015,16 @@ function ConnectorCard({
 	onDisconnect: () => void;
 	onOpenDetails: () => void;
 }) {
+	const { t } = useTranslation("connectors");
 	const status = summary?.status ?? "not_connected";
 	const toolCount = entry.toolsCount;
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: The card contains a nested action button, so the wrapper cannot be a native button.
 		<div
-			aria-label={`Open ${entry.name} details`}
+			aria-label={t("openDetails", {
+				name: entry.name,
+				defaultValue: "Open {{name}} details",
+			})}
 			className="relative grid min-w-0 cursor-pointer gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-surface-hover-lighter focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 			onClick={(event) => {
 				if (
@@ -996,12 +1070,15 @@ function ConnectorCard({
 					</span>
 					{status === "pending" ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							Authorizing…
+							{t("authorizing", { defaultValue: "Authorizing…" })}
 						</Badge>
 					) : null}
 					{toolCount ? (
 						<Badge variant="outline" className="shrink-0 text-muted-foreground">
-							{toolCount} {toolCount === 1 ? "tool" : "tools"}
+							{t(toolCount === 1 ? "toolCountOne" : "toolCountMany", {
+								n: toolCount,
+								defaultValue: toolCount === 1 ? "{{n}} tool" : "{{n}} tools",
+							})}
 						</Badge>
 					) : null}
 				</span>
@@ -1037,6 +1114,7 @@ function RecipeCard({
 	onConnect: (slug: ComposioToolkitSlug) => void;
 	onCancel: (slug: ComposioToolkitSlug) => void;
 }) {
+	const { t } = useTranslation("connectors");
 	const error = recipe.connectors.some(
 		(connector) => connector.slug === actionError?.toolkit,
 	)
@@ -1084,8 +1162,14 @@ function RecipeCard({
 						<Button
 							aria-label={
 								status === "pending"
-									? `Cancel ${connector.name}`
-									: `Install ${connector.name}`
+									? t("cancelNamed", {
+											name: connector.name,
+											defaultValue: "Cancel {{name}}",
+										})
+									: t("installNamed", {
+											name: connector.name,
+											defaultValue: "Install {{name}}",
+										})
 							}
 							disabled={busy}
 							key={connector.slug}
@@ -1138,6 +1222,7 @@ function ConnectorDetailDialog({
 	onDisconnect: () => void;
 	onOpenChange: (open: boolean) => void;
 }) {
+	const { t } = useTranslation("connectors");
 	const status = summary?.status ?? "not_connected";
 	return (
 		<Dialog onOpenChange={onOpenChange} open={entry !== null}>
@@ -1170,7 +1255,9 @@ function ConnectorDetailDialog({
 							<dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
 								{entry.categories && entry.categories.length > 0 ? (
 									<>
-										<dt className="text-muted-foreground">Category</dt>
+										<dt className="text-muted-foreground">
+											{t("category", { defaultValue: "Category" })}
+										</dt>
 										<dd className="flex flex-wrap gap-1">
 											{entry.categories.map((category) => (
 												<Badge
@@ -1186,7 +1273,9 @@ function ConnectorDetailDialog({
 								) : null}
 								{summary?.connectedAt ? (
 									<>
-										<dt className="text-muted-foreground">Connected</dt>
+										<dt className="text-muted-foreground">
+											{t("connected", { defaultValue: "Connected" })}
+										</dt>
 										<dd className="text-foreground">
 											{new Date(summary.connectedAt).toLocaleString()}
 										</dd>
@@ -1194,7 +1283,9 @@ function ConnectorDetailDialog({
 								) : null}
 								{typeof entry.toolsCount === "number" ? (
 									<>
-										<dt className="text-muted-foreground">Tools</dt>
+										<dt className="text-muted-foreground">
+											{t("tools", { defaultValue: "Tools" })}
+										</dt>
 										<dd className="text-foreground">{entry.toolsCount}</dd>
 									</>
 								) : null}
@@ -1203,7 +1294,11 @@ function ConnectorDetailDialog({
 							{status === "pending" ? (
 								<p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
 									<Loader2 className="size-4 animate-spin" />
-									Finish authorizing {entry.name} in your browser…
+									{t("finishAuthorizing", {
+										name: entry.name,
+										defaultValue:
+											"Finish authorizing {{name}} in your browser…",
+									})}
 								</p>
 							) : null}
 

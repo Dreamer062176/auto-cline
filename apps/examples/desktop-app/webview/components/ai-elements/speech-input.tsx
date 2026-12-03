@@ -3,6 +3,7 @@
 import { MicIcon, SquareIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -157,6 +158,7 @@ export function SpeechInput({
 	title,
 	...props
 }: SpeechInputProps) {
+	const { t } = useTranslation("chat");
 	const [mode, setMode] = useState<SpeechInputMode>(() =>
 		detectSpeechInputMode(recordingMode),
 	);
@@ -494,7 +496,11 @@ export function SpeechInput({
 				<TooltipTrigger asChild>
 					<Button
 						{...props}
-						aria-label={isListening ? "Stop recording" : "Record speech"}
+						aria-label={
+							isListening
+								? t("stopRecording", { defaultValue: "Stop recording" })
+								: t("recordSpeech", { defaultValue: "Record speech" })
+						}
 						aria-pressed={isListening}
 						className={cn(
 							"group relative z-10 size-7 rounded-md p-1.5 transition-colors",
@@ -515,14 +521,21 @@ export function SpeechInput({
 						title={
 							mode === "speech-recognition" && recordingMode !== "auto"
 								? isListening
-									? "Stop browser speech recognition"
-									: "Record with browser speech recognition"
+									? t("stopBrowserSpeech", {
+											defaultValue: "Stop browser speech recognition",
+										})
+									: t("recordBrowserSpeech", {
+											defaultValue: "Record with browser speech recognition",
+										})
 								: isListening
-									? "Stop recording"
+									? t("stopRecording", { defaultValue: "Stop recording" })
 									: (title ??
 										(unavailable
-											? "Speech input is not supported in this browser"
-											: "Record speech"))
+											? t("speechUnsupported", {
+													defaultValue:
+														"Speech input is not supported in this browser",
+												})
+											: t("recordSpeech", { defaultValue: "Record speech" })))
 						}
 						type="button"
 					>

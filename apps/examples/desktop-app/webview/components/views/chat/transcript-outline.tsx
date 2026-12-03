@@ -12,6 +12,7 @@ import {
 	useMemo,
 	useRef,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
 	Tooltip,
 	TooltipContent,
@@ -22,6 +23,7 @@ import { formatChatMessageContent } from "./message-content";
 import { isSystemSteeringMessage } from "./messages/group-messages";
 
 export function TranscriptOutline({ messages }: { messages: ChatMessage[] }) {
+	const { t } = useTranslation("chat");
 	const { scrollToMessage } = useMessageScroller();
 	const { currentAnchorId } = useMessageScrollerVisibility();
 	const outlineRef = useRef<HTMLElement>(null);
@@ -67,7 +69,9 @@ export function TranscriptOutline({ messages }: { messages: ChatMessage[] }) {
 	return (
 		<nav
 			ref={outlineRef}
-			aria-label="Transcript outline"
+			aria-label={t("transcriptOutline", {
+				defaultValue: "Transcript outline",
+			})}
 			className="absolute left-2 top-1/2 z-10 flex max-h-[calc(100%-3rem)] -translate-y-1/2 flex-col overflow-y-auto rounded-md bg-background/90 p-1"
 		>
 			{userMessages.map((message, index) => (
@@ -80,6 +84,17 @@ export function TranscriptOutline({ messages }: { messages: ChatMessage[] }) {
 					isCurrent={currentAnchorId === message.id}
 					currentButtonRef={currentButtonRef}
 					onNavigate={navigateToMessage}
+					imageAttachmentLabel={t("imageAttachment", {
+						defaultValue: "Image attachment",
+					})}
+					userMessageLabel={t("userMessage", { defaultValue: "User message" })}
+					goToMessageLabel={(index, preview) =>
+						t("goToMessage", {
+							n: index + 1,
+							preview,
+							defaultValue: "Go to message {{n}}: {{preview}}",
+						})
+					}
 				/>
 			))}
 		</nav>
@@ -96,6 +111,9 @@ const TranscriptOutlineEntry = memo(function TranscriptOutlineEntry({
 	isCurrent,
 	currentButtonRef,
 	onNavigate,
+	imageAttachmentLabel,
+	userMessageLabel,
+	goToMessageLabel,
 }: {
 	messageId: string;
 	content: string;
@@ -104,12 +122,15 @@ const TranscriptOutlineEntry = memo(function TranscriptOutlineEntry({
 	isCurrent: boolean;
 	currentButtonRef: RefObject<HTMLButtonElement | null>;
 	onNavigate: (messageId: string) => void;
+	imageAttachmentLabel: string;
+	userMessageLabel: string;
+	goToMessageLabel: (index: number, preview: string) => string;
 }) {
 	const preview = useMemo(
 		() =>
 			formatChatMessageContent("user", content).replace(/\s+/g, " ") ||
-			(hasImages ? "Image attachment" : "User message"),
-		[content, hasImages],
+			(hasImages ? imageAttachmentLabel : userMessageLabel),
+		[content, hasImages, imageAttachmentLabel, userMessageLabel],
 	);
 	return (
 		<Tooltip>
@@ -117,7 +138,7 @@ const TranscriptOutlineEntry = memo(function TranscriptOutlineEntry({
 				<button
 					ref={isCurrent ? currentButtonRef : undefined}
 					type="button"
-					aria-label={`Go to message ${index + 1}: ${preview.slice(0, 120)}`}
+					aria-label={goToMessageLabel(index, preview.slice(0, 120))}
 					aria-current={isCurrent ? "location" : undefined}
 					className="group flex h-4 w-7 shrink-0 items-center justify-start rounded-sm px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 					onClick={() => onNavigate(messageId)}

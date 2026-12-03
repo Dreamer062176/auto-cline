@@ -3,6 +3,7 @@
 import { Kbd, KbdGroup } from "@cline/ui";
 import { Keyboard } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { desktopClient } from "@/lib/desktop-client";
@@ -31,9 +32,12 @@ function ShortcutRecorder({
 	value: string;
 	onChange: (key: string) => void;
 }) {
+	const { t } = useTranslation("settings");
 	const [recording, setRecording] = useState(false);
 	const [invalidShortcut, setInvalidShortcut] = useState(false);
-	const modifierHint = isMacPlatform() ? "⌘, ⌃, or ⌥" : "Ctrl or Alt";
+	const modifierHint = isMacPlatform()
+		? t("keybindingMacModifiers", { defaultValue: "⌘, ⌃, or ⌥" })
+		: t("keybindingOtherModifiers", { defaultValue: "Ctrl or Alt" });
 
 	useEffect(() => {
 		if (!recording) return;
@@ -76,15 +80,22 @@ function ShortcutRecorder({
 				setRecording((current) => !current);
 			}}
 			size="sm"
-			title={`Click, then press a shortcut with ${modifierHint}, or F1–F24. Esc cancels, Backspace unbinds.`}
+			title={t("keybindingRecordHint", {
+				defaultValue:
+					"Click, then press a shortcut with {{modifiers}}, or F1–F24. Esc cancels, Backspace unbinds.",
+				modifiers: modifierHint,
+			})}
 			type="button"
 			variant="outline"
 		>
 			{recording ? (
 				invalidShortcut ? (
-					`Use ${modifierHint}, or F1–F24`
+					t("keybindingUseModifiers", {
+						defaultValue: "Use {{modifiers}}, or F1–F24",
+						modifiers: modifierHint,
+					})
 				) : (
-					"Press shortcut…"
+					t("keybindingPressShortcut", { defaultValue: "Press shortcut…" })
 				)
 			) : value ? (
 				<KbdGroup>
@@ -93,13 +104,14 @@ function ShortcutRecorder({
 					))}
 				</KbdGroup>
 			) : (
-				"Unbound"
+				t("keybindingUnbound", { defaultValue: "Unbound" })
 			)}
 		</Button>
 	);
 }
 
 export function KeybindingsContent() {
+	const { t } = useTranslation("settings");
 	const stored = useKeybindings();
 	const [draft, setDraft] = useState<ResolvedKeybindings>(stored);
 	const [error, setError] = useState<string | null>(null);
@@ -137,7 +149,7 @@ export function KeybindingsContent() {
 			KEYBINDING_DEFINITIONS.find(
 				(other) =>
 					other.id !== id && canonicalAccelerator(draft[other.id].key) === key,
-			)?.label ?? null
+			) ?? null
 		);
 	};
 
@@ -155,43 +167,66 @@ export function KeybindingsContent() {
 							type="button"
 							variant="outline"
 						>
-							Open keybindings.json
+							{t("openKeybindingsFile", {
+								defaultValue: "Open keybindings.json",
+							})}
 						</Button>
 						<Button
 							onClick={() => persist(defaultKeybindings())}
 							type="button"
 							variant="outline"
 						>
-							Reset to defaults
+							{t("resetToDefaults", { defaultValue: "Reset to defaults" })}
 						</Button>
 					</div>
 				}
-				description="Click a shortcut to record a new one. Changes are saved to local keybindings.json file"
+				description={t("keybindingsDescription", {
+					defaultValue:
+						"Click a shortcut to record a new one. Changes are saved to local keybindings.json file",
+				})}
 				icon={Keyboard}
-				title="Keybindings"
+				title={t("keybindingsTitle", { defaultValue: "Keybindings" })}
 			/>
 			{error ? (
 				<p className="mb-4 text-sm text-destructive">
-					Could not save keybindings: {error}
+					{t("keybindingsSaveFailed", {
+						defaultValue: "Could not save keybindings: {{error}}",
+						error,
+					})}
 				</p>
 			) : null}
 			<div className="divide-y rounded-lg border">
 				{KEYBINDING_DEFINITIONS.map((definition) => {
 					const entry = draft[definition.id];
+					const label = t(`keybindingAction.${definition.id}.label`, {
+						defaultValue: definition.label,
+					});
+					const description = t(
+						`keybindingAction.${definition.id}.description`,
+						{ defaultValue: definition.description },
+					);
 					const conflict = conflicts(definition.id);
+					const conflictLabel = conflict
+						? t(`keybindingAction.${conflict.id}.label`, {
+								defaultValue: conflict.label,
+							})
+						: null;
 					return (
 						<div
 							className="flex items-center justify-between gap-6 px-4 py-3"
 							key={definition.id}
 						>
 							<div className="min-w-0">
-								<p className="text-sm font-medium">{definition.label}</p>
+								<p className="text-sm font-medium">{label}</p>
 								<p className="text-xs text-muted-foreground">
-									{definition.description}
+									{description}
 								</p>
-								{conflict ? (
+								{conflictLabel ? (
 									<p className="mt-1 text-xs text-destructive">
-										Also assigned to “{conflict}”.
+										{t("keybindingConflict", {
+											defaultValue: "Also assigned to “{{action}}”.",
+											action: conflictLabel,
+										})}
 									</p>
 								) : null}
 							</div>
@@ -201,9 +236,12 @@ export function KeybindingsContent() {
 										className="flex items-center gap-2 text-xs text-muted-foreground"
 										htmlFor={`keybinding-hold-${definition.id}`}
 									>
-										Hold (s)
+										{t("keybindingHoldSeconds", { defaultValue: "Hold (s)" })}
 										<Input
-											aria-label={`${definition.label} hold time in seconds`}
+											aria-label={t("keybindingHoldTime", {
+												defaultValue: "{{action}} hold time in seconds",
+												action: label,
+											})}
 											id={`keybinding-hold-${definition.id}`}
 											className="h-8 w-16"
 											min={0}

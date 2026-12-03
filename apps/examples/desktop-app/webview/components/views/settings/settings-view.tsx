@@ -1,6 +1,7 @@
 import { Switch } from "@cline/ui";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -30,6 +31,14 @@ import {
 	setStoredAppIcon,
 } from "@/lib/app-icon";
 import { desktopClient } from "@/lib/desktop-client";
+import {
+	type AppLanguage,
+	isAppLanguage,
+	readReplyLanguage,
+	readUiLanguage,
+	setStoredReplyLanguage,
+	setStoredUiLanguage,
+} from "@/lib/i18n";
 import { readModelSelectionStorageFromWindow } from "@/lib/model-selection";
 import { resetOnboarding } from "@/lib/onboarding";
 import {
@@ -82,6 +91,7 @@ import {
 import { RemoteEnvironmentsContent } from "./remote-environments-view";
 import { RoutineSchedulesContent } from "./routine-view";
 import type { SettingsSection } from "./sections";
+import { isSettingsSectionHidden } from "./sections";
 import { toSettingsPatch } from "./settings-patch";
 import { VoiceInputContent } from "./voice-input-view";
 
@@ -121,6 +131,12 @@ export function SettingsView({
 	onOpenSession?: (sessionId: string) => void | Promise<void>;
 }) {
 	const activeNav = section;
+	const { t } = useTranslation("settings");
+	useEffect(() => {
+		if (section === "Local Models" && isSettingsSectionHidden(section)) {
+			onNavigateSection("Providers");
+		}
+	}, [onNavigateSection, section]);
 	const { refreshAccount } = useAccount();
 	const [marketplaceInitialFilter, setMarketplaceInitialFilter] =
 		useState<MarketplaceTypeFilter | null>(null);
@@ -286,7 +302,14 @@ export function SettingsView({
 				return true;
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
-				window.alert(`Failed to save provider settings for ${id}: ${message}`);
+				window.alert(
+					t("providerSettingsSaveFailed", {
+						defaultValue:
+							"Failed to save provider settings for {{id}}: {{message}}",
+						id,
+						message,
+					}),
+				);
 				// The optimistic list update no longer matches disk: resync from
 				// the authoritative catalog. Retry when a concurrent edit
 				// superseded the in-flight response (that edit performs no
@@ -307,7 +330,7 @@ export function SettingsView({
 				invalidateProviderCatalogCache();
 			}
 		},
-		[loadProviderCatalog, resyncProviderCatalog],
+		[loadProviderCatalog, resyncProviderCatalog, t],
 	);
 
 	const connectProvider = useCallback(
@@ -492,7 +515,13 @@ export function SettingsView({
 			setSelectedProviderId(id);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			window.alert(`Failed to sign in to ${id}: ${message}`);
+			window.alert(
+				t("providerSignInFailed", {
+					defaultValue: "Failed to sign in to {{id}}: {{message}}",
+					id,
+					message,
+				}),
+			);
 		} finally {
 			setOauthSigningProviderId(null);
 		}
@@ -557,9 +586,14 @@ export function SettingsView({
 		>
 			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
 				<DialogHeader>
-					<DialogTitle>Add Provider</DialogTitle>
+					<DialogTitle>
+						{t("addProviderTitle", { defaultValue: "Add Provider" })}
+					</DialogTitle>
 					<DialogDescription>
-						Add an OpenAI-compatible provider and choose its available models.
+						{t("addProviderDescription", {
+							defaultValue:
+								"Add an OpenAI-compatible provider and choose its available models.",
+						})}
 					</DialogDescription>
 				</DialogHeader>
 				<AddProviderContent
@@ -574,12 +608,17 @@ export function SettingsView({
 
 	const providerContent = providersLoading ? (
 		<div className="flex h-full items-center justify-center">
-			<p className="text-sm text-muted-foreground">Loading providers...</p>
+			<p className="text-sm text-muted-foreground">
+				{t("loadingProviders", { defaultValue: "Loading providers..." })}
+			</p>
 		</div>
 	) : providerCatalogError ? (
 		<div className="flex h-full items-center justify-center">
 			<p className="max-w-xl px-4 text-center text-sm text-destructive">
-				Failed to load providers: {providerCatalogError}
+				{t("failedToLoadProviders", {
+					defaultValue: "Failed to load providers: {{error}}",
+					error: providerCatalogError,
+				})}
 			</p>
 		</div>
 	) : selectedProvider ? (
@@ -634,7 +673,8 @@ export function SettingsView({
 				{providerContent}
 				{addProviderDialog}
 			</>
-		) : activeNav === "Local Models" ? (
+		) : activeNav === "Local Models" &&
+			!isSettingsSectionHidden("Local Models") ? (
 			<LocalModelsContent />
 		) : activeNav === "Voice" ? (
 			<VoiceInputContent
@@ -671,7 +711,10 @@ export function SettingsView({
 		) : (
 			<div className="flex h-full items-center justify-center">
 				<p className="text-sm text-muted-foreground">
-					{activeNav} settings coming soon.
+					{t("settingsComingSoon", {
+						defaultValue: "{{section}} settings coming soon.",
+						section: activeNav,
+					})}
 				</p>
 			</div>
 		);
@@ -698,6 +741,9 @@ const ACCENT_OPTIONS: { id: HubAccent; label: string; swatch: string }[] = [
 ];
 
 function GeneralSettingsContent() {
+	const { t } = useTranslation("settings");
+	const [uiLanguage, setUiLanguage] = useState<AppLanguage>("en");
+	const [replyLanguage, setReplyLanguage] = useState<AppLanguage>("en");
 	const [theme, setTheme] = useState<HubTheme>(() => {
 		if (typeof window === "undefined") return "light";
 		return readStoredHubTheme() ?? readSystemHubTheme();
@@ -730,6 +776,10 @@ function GeneralSettingsContent() {
 
 	useEffect(() => setAppIconLocation(appIconSurface(navigator.userAgent)), []);
 	useEffect(() => subscribeToAppFontSize(setFontSize), []);
+	useEffect(() => {
+		setUiLanguage(readUiLanguage());
+		setReplyLanguage(readReplyLanguage());
+	}, []);
 
 	const loadGlobalSettings = useCallback(async () => {
 		setTelemetryLoading(true);
@@ -818,6 +868,18 @@ function GeneralSettingsContent() {
 		updateFontSizePreference(nextFontSize);
 	};
 
+	const updateUiLanguage = (nextLanguage: string) => {
+		if (!isAppLanguage(nextLanguage)) return;
+		setUiLanguage(nextLanguage);
+		void setStoredUiLanguage(nextLanguage);
+	};
+
+	const updateReplyLanguage = (nextLanguage: string) => {
+		if (!isAppLanguage(nextLanguage)) return;
+		setReplyLanguage(nextLanguage);
+		setStoredReplyLanguage(nextLanguage);
+	};
+
 	const updateAppIcon = async (nextIcon: AppIconId) => {
 		const requestId = ++appIconRequestRef.current;
 		const previousIcon = appIcon;
@@ -845,34 +907,49 @@ function GeneralSettingsContent() {
 	return (
 		<PageFrame>
 			<PageHeader
-				description="Manage desktop preferences for this browser and CLI environment."
-				title="Settings"
+				description={t("description", {
+					defaultValue:
+						"Manage desktop preferences for this browser and CLI environment.",
+				})}
+				title={t("title", { defaultValue: "Settings" })}
 			/>
 			<section className="max-w-344">
 				<NotificationSettings />
 				<div className="flex py-4 items-center justify-between gap-5 border-b max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:py-4">
 					<div className="flex flex-col gap-1">
-						<p className="text-base font-semibold text-foreground">Dark mode</p>
+						<p className="text-base font-semibold text-foreground">
+							{t("darkMode", { defaultValue: "Dark mode" })}
+						</p>
 						<p className="text-sm text-muted-foreground">
-							Keep the desktop interface in dark mode on this browser.
+							{t("darkModeDescription", {
+								defaultValue:
+									"Keep the desktop interface in dark mode on this browser.",
+							})}
 						</p>
 					</div>
 					<Switch
-						aria-label="Dark mode"
+						aria-label={t("darkMode", { defaultValue: "Dark mode" })}
 						checked={theme === "dark"}
 						onCheckedChange={updateTheme}
 					/>
 				</div>
 				<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
 					<div className="flex flex-col gap-1">
-						<p className="text-base font-semibold text-foreground">Font size</p>
+						<p className="text-base font-semibold text-foreground">
+							{t("fontSize", { defaultValue: "Font size" })}
+						</p>
 						<p className="text-sm text-muted-foreground">
-							Adjust the size of text and interface elements throughout the app.
+							{t("fontSizeDescription", {
+								defaultValue:
+									"Adjust the size of text and interface elements throughout the app.",
+							})}
 						</p>
 					</div>
 					<div className="flex w-64 shrink-0 items-center gap-3 max-[720px]:w-full">
 						<Button
-							aria-label="Decrease font size"
+							aria-label={t("decreaseFontSize", {
+								defaultValue: "Decrease font size",
+							})}
 							className="size-7"
 							disabled={fontSize === MIN_APP_FONT_SIZE}
 							onClick={() => updateFontSizePreference(fontSize - 1)}
@@ -883,8 +960,11 @@ function GeneralSettingsContent() {
 							<Minus />
 						</Button>
 						<Slider
-							aria-label="Font size"
-							aria-valuetext={`${fontSize} pixels`}
+							aria-label={t("fontSize", { defaultValue: "Font size" })}
+							aria-valuetext={t("fontSizePixels", {
+								defaultValue: "{{size}} pixels",
+								size: fontSize,
+							})}
 							max={MAX_APP_FONT_SIZE}
 							min={MIN_APP_FONT_SIZE}
 							onValueChange={updateFontSize}
@@ -892,7 +972,9 @@ function GeneralSettingsContent() {
 							value={[fontSize]}
 						/>
 						<Button
-							aria-label="Increase font size"
+							aria-label={t("increaseFontSize", {
+								defaultValue: "Increase font size",
+							})}
 							className="size-7"
 							disabled={fontSize === MAX_APP_FONT_SIZE}
 							onClick={() => updateFontSizePreference(fontSize + 1)}
@@ -903,57 +985,140 @@ function GeneralSettingsContent() {
 							<Plus />
 						</Button>
 						<output
-							aria-label="Selected font size"
+							aria-label={t("selectedFontSize", {
+								defaultValue: "Selected font size",
+							})}
 							className="w-10 shrink-0 text-right font-mono text-sm tabular-nums text-foreground"
 						>
 							{fontSize}px
 						</output>
 					</div>
 				</div>
+				<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
+					<div className="flex flex-col gap-1">
+						<p className="text-base font-semibold text-foreground">
+							{t("interfaceLanguage", {
+								defaultValue: "Interface language",
+							})}
+						</p>
+						<p className="text-sm text-muted-foreground">
+							{t("interfaceLanguageDescription", {
+								defaultValue:
+									"Choose the language used for the desktop interface. The choice is kept on this browser.",
+							})}
+						</p>
+					</div>
+					<select
+						aria-label={t("interfaceLanguage", {
+							defaultValue: "Interface language",
+						})}
+						className="border-input h-9 w-44 shrink-0 rounded-md border bg-transparent px-3 text-sm"
+						onChange={(event) => updateUiLanguage(event.target.value)}
+						value={uiLanguage}
+					>
+						<option value="en">
+							{t("languageEnglish", { defaultValue: "English" })}
+						</option>
+						<option value="zh-CN">
+							{t("languageZhCN", { defaultValue: "简体中文" })}
+						</option>
+					</select>
+				</div>
+				<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
+					<div className="flex flex-col gap-1">
+						<p className="text-base font-semibold text-foreground">
+							{t("replyLanguage", { defaultValue: "Reply language" })}
+						</p>
+						<p className="text-sm text-muted-foreground">
+							{t("replyLanguageDescription", {
+								defaultValue:
+									"New sessions ask Cline to answer in this language. Open sessions keep their current language.",
+							})}
+						</p>
+					</div>
+					<select
+						aria-label={t("replyLanguage", {
+							defaultValue: "Reply language",
+						})}
+						className="border-input h-9 w-44 shrink-0 rounded-md border bg-transparent px-3 text-sm"
+						onChange={(event) => updateReplyLanguage(event.target.value)}
+						value={replyLanguage}
+					>
+						<option value="en">
+							{t("languageEnglish", { defaultValue: "English" })}
+						</option>
+						<option value="zh-CN">
+							{t("languageZhCN", { defaultValue: "简体中文" })}
+						</option>
+					</select>
+				</div>
 				<div className="flex py-4 items-center justify-between gap-5 border-b max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:py-4">
 					<div className="flex flex-col gap-1">
 						<p className="text-base font-semibold text-foreground">
-							Accent color
+							{t("accentColor", { defaultValue: "Accent color" })}
 						</p>
 						<p className="text-sm text-muted-foreground">
-							Tint buttons, links, and highlights across the app.
+							{t("accentColorDescription", {
+								defaultValue:
+									"Tint buttons, links, and highlights across the app.",
+							})}
 						</p>
 					</div>
 					<div className="flex shrink-0 items-center gap-2">
-						{ACCENT_OPTIONS.map((option) => (
-							<button
-								aria-label={option.label}
-								aria-pressed={accent === option.id}
-								className={cn(
-									"size-7 rounded-full border border-foreground/10 transition-transform hover:scale-110",
-									accent === option.id &&
-										"ring-2 ring-ring ring-offset-2 ring-offset-background",
-								)}
-								key={option.id}
-								onClick={() => updateAccent(option.id)}
-								style={{ backgroundColor: option.swatch }}
-								title={option.label}
-								type="button"
-							/>
-						))}
+						{ACCENT_OPTIONS.map((option) => {
+							const accentLabel = t(`accent.${option.id}`, {
+								defaultValue: option.label,
+							});
+							return (
+								<button
+									aria-label={accentLabel}
+									aria-pressed={accent === option.id}
+									className={cn(
+										"size-7 rounded-full border border-foreground/10 transition-transform hover:scale-110",
+										accent === option.id &&
+											"ring-2 ring-ring ring-offset-2 ring-offset-background",
+									)}
+									key={option.id}
+									onClick={() => updateAccent(option.id)}
+									style={{ backgroundColor: option.swatch }}
+									title={accentLabel}
+									type="button"
+								/>
+							);
+						})}
 					</div>
 				</div>
 				<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
 					<div className="flex flex-col gap-1">
-						<p className="text-base font-semibold text-foreground">App icon</p>
+						<p className="text-base font-semibold text-foreground">
+							{t("appIcon", { defaultValue: "App icon" })}
+						</p>
 						<p className="text-sm text-muted-foreground">
-							Pick the icon Cline shows in the {appIconLocation}.
+							{t("appIconDescription", {
+								defaultValue:
+									"Pick the icon Cline shows in the {{location}}.",
+								location: t(`appIconLocation.${appIconLocation}`, {
+									defaultValue: appIconLocation,
+								}),
+							})}
 						</p>
 						{appIconError ? (
 							<p className="mt-2 text-xs text-destructive" role="alert">
-								Failed to change app icon: {appIconError}
+								{t("appIconChangeFailed", {
+									defaultValue: "Failed to change app icon: {{error}}",
+									error: appIconError,
+								})}
 							</p>
 						) : null}
 					</div>
 					<div className="flex shrink-0 items-start gap-2.5">
-						{APP_ICONS.map((icon) => (
+						{APP_ICONS.map((icon) => {
+							const iconLabel = t(`appIconName.${icon.id}`, {
+								defaultValue: icon.label,
+							});
+							return (
 							<button
-								aria-label={icon.label}
+								aria-label={iconLabel}
 								aria-pressed={appIcon === icon.id}
 								className="group flex flex-col items-center gap-2"
 								key={icon.id}
@@ -980,62 +1145,23 @@ function GeneralSettingsContent() {
 											: "text-muted-foreground",
 									)}
 								>
-									{icon.label}
+									{iconLabel}
 								</span>
 							</button>
-						))}
+							);
+						})}
 					</div>
 				</div>
 				<div className="flex py-4 items-center justify-between gap-5 border-b max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:py-4">
 					<div className="flex flex-col gap-1">
 						<p className="text-base font-semibold text-foreground">
-							Keep CLI up to date
+							{t("newUserExperience", { defaultValue: "New user experience" })}
 						</p>
 						<p className="text-sm text-muted-foreground">
-							Automatically update the cline terminal command, which shares your
-							sessions and settings with this app. The app itself updates
-							separately.
-						</p>
-						{autoUpdateError ? (
-							<p className="mt-2 text-xs text-destructive" role="alert">
-								Failed to update CLI auto-update setting: {autoUpdateError}
-							</p>
-						) : null}
-					</div>
-					<Switch
-						aria-label="Keep CLI up to date"
-						checked={autoUpdateEnabled}
-						disabled={autoUpdateLoading || autoUpdateSaving}
-						onCheckedChange={(checked) => void updateAutoUpdateEnabled(checked)}
-					/>
-				</div>
-				<div className="flex py-4 items-center justify-between gap-5 border-b max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:py-4">
-					<div className="flex flex-col gap-1">
-						<p className="text-base font-semibold text-foreground">Telemetry</p>
-						<p className="text-sm text-muted-foreground">
-							Enable error and usage reports to help improve Cline.
-						</p>
-						{telemetryError ? (
-							<p className="mt-2 text-xs text-destructive" role="alert">
-								Failed to update telemetry setting: {telemetryError}
-							</p>
-						) : null}
-					</div>
-					<Switch
-						aria-label="Telemetry"
-						checked={!telemetryOptOut}
-						disabled={telemetryLoading || telemetrySaving}
-						onCheckedChange={(checked) => void updateTelemetryOptOut(!checked)}
-					/>
-				</div>
-				<div className="flex py-4 items-center justify-between gap-5 border-b max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:py-4">
-					<div className="flex flex-col gap-1">
-						<p className="text-base font-semibold text-foreground">
-							New user experience
-						</p>
-						<p className="text-sm text-muted-foreground">
-							Replay the first-run experience new users see when they open Cline
-							for the first time.
+							{t("newUserExperienceDescription", {
+								defaultValue:
+									"Replay the first-run experience new users see when they open Cline for the first time.",
+							})}
 						</p>
 					</div>
 					<Button
@@ -1046,7 +1172,7 @@ function GeneralSettingsContent() {
 						variant="outline"
 					>
 						<RotateCcw className="size-3" />
-						Replay
+						{t("replay", { defaultValue: "Replay" })}
 					</Button>
 				</div>
 				<HubPanel />

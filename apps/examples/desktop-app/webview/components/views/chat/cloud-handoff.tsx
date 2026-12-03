@@ -2,6 +2,7 @@
 
 import type { HandoffGitPreview } from "@cline/core/cloud";
 import { Cloud, ExternalLink, Loader2, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -28,6 +29,7 @@ export function CloudHandoffGitConfirmation({
 	plan: HandoffGitPreview;
 	onDecision: (approved: boolean) => void;
 }) {
+	const { t } = useTranslation("chat");
 	return (
 		<AlertDialog
 			open
@@ -37,44 +39,63 @@ export function CloudHandoffGitConfirmation({
 		>
 			<AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
 				<AlertDialogHeader>
-					<AlertDialogTitle>Continue in cloud?</AlertDialogTitle>
+					<AlertDialogTitle>
+						{t("continueInCloud", { defaultValue: "Continue in cloud?" })}
+					</AlertDialogTitle>
 					<AlertDialogDescription>
-						Cline will push a snapshot to a new GitHub branch and start a cloud
-						task with a summary of this conversation. You can keep working
-						locally. Later messages and edits stay local.
+						{t("continueInCloudBody", {
+							defaultValue:
+								"Cline will push a snapshot to a new GitHub branch and start a cloud task with a summary of this conversation. You can keep working locally. Later messages and edits stay local.",
+						})}
 						{plan.commits.length > 0 && (
 							<span className="mt-2 block">
-								This includes {plan.commits.length} local{" "}
-								{plan.commits.length === 1 ? "commit" : "commits"} not confirmed
-								on the remote.
+								{t("includesCommits", {
+									defaultValue:
+										"This includes {{count}} local {{unit}} not confirmed on the remote.",
+									count: plan.commits.length,
+									unit:
+										plan.commits.length === 1 ? "commit" : "commits",
+								})}
 							</span>
 						)}
 						{plan.files.length > 0 && (
 							<span className="mt-2 block">
-								{plan.files.length} changed/new{" "}
-								{plan.files.length === 1 ? "file" : "files"} will be committed.
-								Ignored files are excluded.
+								{t("changedFilesWillCommit", {
+									defaultValue:
+										"{{count}} changed/new {{unit}} will be committed. Ignored files are excluded.",
+									count: plan.files.length,
+									unit: plan.files.length === 1 ? "file" : "files",
+								})}
 							</span>
 						)}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<dl className="space-y-2 text-sm">
 					<div>
-						<dt className="text-muted-foreground">Repository</dt>
+						<dt className="text-muted-foreground">
+							{t("repository", { defaultValue: "Repository" })}
+						</dt>
 						<dd className="break-all">
 							{plan.repoUrl} ({plan.remote})
 						</dd>
 					</div>
 					<div>
-						<dt className="text-muted-foreground">New branch</dt>
+						<dt className="text-muted-foreground">
+							{t("newBranch", { defaultValue: "New branch" })}
+						</dt>
 						<dd className="break-all font-mono text-xs">{plan.branch}</dd>
 					</div>
 				</dl>
 				<details className="text-sm">
-					<summary className="cursor-pointer">Details</summary>
+					<summary className="cursor-pointer">
+						{t("details", { defaultValue: "Details" })}
+					</summary>
 					<div className="mt-2 max-h-48 space-y-2 overflow-auto text-xs">
 						<p className="break-all text-muted-foreground">
-							Current branch: {plan.sourceBranch}
+							{t("currentBranch", {
+								defaultValue: "Current branch: {{branch}}",
+								branch: plan.sourceBranch,
+							})}
 						</p>
 						{plan.files.length > 0 && (
 							<ul>
@@ -88,7 +109,9 @@ export function CloudHandoffGitConfirmation({
 						{plan.commits.length > 0 && (
 							<>
 								<p className="text-muted-foreground">
-									Commits not confirmed on the remote:
+									{t("commitsNotConfirmed", {
+										defaultValue: "Commits not confirmed on the remote:",
+									})}
 								</p>
 								<ul>
 									{plan.commits.map((commit) => (
@@ -103,10 +126,10 @@ export function CloudHandoffGitConfirmation({
 				</details>
 				<AlertDialogFooter>
 					<AlertDialogCancel onClick={() => onDecision(false)}>
-						Cancel
+						{t("cancel", { ns: "sessions", defaultValue: "Cancel" })}
 					</AlertDialogCancel>
 					<AlertDialogAction onClick={() => onDecision(true)}>
-						Push and continue
+						{t("pushAndContinue", { defaultValue: "Push and continue" })}
 					</AlertDialogAction>
 				</AlertDialogFooter>
 			</AlertDialogContent>
@@ -127,13 +150,18 @@ export function CloudHandoffStatus({
 	onConnectGitHub: (url: string) => void;
 	onDismiss: () => void;
 }) {
+	const { t } = useTranslation("chat");
 	const pending = state.preparing || state.status === "progress";
 	const failureMessage = state.status === "failed" ? state.message.trim() : "";
 	const failureLabel = failureMessage.startsWith("Couldn't complete the push.")
-		? "Couldn't push the checkpoint"
+		? t("couldntPushCheckpoint", {
+				defaultValue: "Couldn't push the checkpoint",
+			})
 		: failureMessage === "Cloud preparation cancelled."
 			? failureMessage
-			: "Cloud handoff needs attention";
+			: t("cloudHandoffNeedsAttention", {
+					defaultValue: "Cloud handoff needs attention",
+				});
 	const canRestoreDraft =
 		state.status === "failed" ||
 		(state.status === "complete" && Boolean(state.unsentDraft));
@@ -158,7 +186,7 @@ export function CloudHandoffStatus({
 			size="sm"
 			variant="outline"
 		>
-			Connect GitHub
+			{t("connectGitHub", { defaultValue: "Connect GitHub" })}
 		</Button>
 	) : null;
 	const restoreAction = canRestoreDraft ? (
@@ -171,18 +199,24 @@ export function CloudHandoffStatus({
 			variant="outline"
 		>
 			{state.status === "complete"
-				? "Open cloud task with draft"
-				: "Restore draft"}
+				? t("openCloudTaskWithDraft", {
+						defaultValue: "Open cloud task with draft",
+					})
+				: t("restoreDraft", { defaultValue: "Restore draft" })}
 		</Button>
 	) : null;
+	const progressLabel = (phase: keyof typeof HANDOFF_PROGRESS_LABELS) =>
+		t(`handoffProgress.${phase}`, {
+			defaultValue: HANDOFF_PROGRESS_LABELS[phase],
+		});
 	const label = state.preparing
-		? HANDOFF_PROGRESS_LABELS.checking
+		? progressLabel("checking")
 		: state.status === "progress"
-			? state.message?.trim() || HANDOFF_PROGRESS_LABELS[state.phase]
+			? state.message?.trim() || progressLabel(state.phase)
 			: state.status === "complete"
 				? state.message
-					? "Check the cloud task"
-					: "Cloud task ready"
+					? t("checkCloudTask", { defaultValue: "Check the cloud task" })
+					: t("cloudTaskReady", { defaultValue: "Cloud task ready" })
 				: failureLabel;
 	return (
 		<output
@@ -208,7 +242,7 @@ export function CloudHandoffStatus({
 						size="sm"
 						variant="ghost"
 					>
-						Open cloud task
+						{t("openCloudTask", { defaultValue: "Open cloud task" })}
 						<ExternalLink aria-hidden="true" className="size-3.5" />
 					</Button>
 				)}
@@ -222,11 +256,13 @@ export function CloudHandoffStatus({
 										size="sm"
 										variant="ghost"
 									>
-										Details
+										{t("details", { defaultValue: "Details" })}
 									</Button>
 								</PopoverTrigger>
 								<PopoverContent
-									aria-label="Cloud handoff details"
+									aria-label={t("cloudHandoffDetails", {
+										defaultValue: "Cloud handoff details",
+									})}
 									className="cline-chat-selectable max-h-64 max-w-[calc(100vw-2rem)] overflow-y-auto whitespace-pre-wrap break-words text-xs"
 									side="top"
 								>
@@ -240,7 +276,9 @@ export function CloudHandoffStatus({
 				)}
 				{!pending && !hasRecoveryDraft && (
 					<Button
-						aria-label="Dismiss cloud handoff status"
+						aria-label={t("dismissCloudHandoff", {
+							defaultValue: "Dismiss cloud handoff status",
+						})}
 						className="size-7 shrink-0"
 						onClick={onDismiss}
 						size="icon"
@@ -273,7 +311,7 @@ export function CloudHandoffStatus({
 						size="sm"
 						variant="outline"
 					>
-						Restore draft
+						{t("restoreDraft", { defaultValue: "Restore draft" })}
 					</Button>
 					{connectAction}
 				</div>

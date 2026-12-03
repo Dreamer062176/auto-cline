@@ -280,6 +280,7 @@ const NATIVE_COMMANDS = new Set([
 	"show_session_notification",
 	"drain_desktop_actions",
 	"set_tray_status",
+	"set_ui_language",
 	"relaunch_app",
 	"quit_app",
 	"set_quit_shortcut_native",

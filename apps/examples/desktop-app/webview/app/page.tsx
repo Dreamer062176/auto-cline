@@ -14,6 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { AgentHeader } from "@/components/agent-header";
 import { AgentSidebar } from "@/components/agent-sidebar";
 import { HubStartupScreen } from "@/components/hub-startup-screen";
@@ -1563,6 +1564,7 @@ function ChatThreadPane({
 		onHeightChange: (height: number) => void;
 	};
 }) {
+	const { t } = useTranslation("common");
 	const {
 		sessionId,
 		status,
@@ -1820,12 +1822,19 @@ function ChatThreadPane({
 		!isCloudSession &&
 		environmentId === LOCAL_WORKSPACE_ENVIRONMENT_ID;
 	const terminalTitle = terminal?.shortcut
-		? `Toggle terminal (${terminal.shortcut})`
-		: "Toggle terminal";
+		? t("toggleTerminalShortcut", {
+				defaultValue: "Toggle terminal ({{shortcut}})",
+				shortcut: terminal.shortcut,
+			})
+		: t("toggleTerminal", { defaultValue: "Toggle terminal" });
 	const terminalToggle =
 		terminalEnabled && terminal ? (
 			<Button
-				aria-label={terminal.open ? "Hide terminal" : "Show terminal"}
+				aria-label={
+					terminal.open
+						? t("hideTerminal", { defaultValue: "Hide terminal" })
+						: t("showTerminal", { defaultValue: "Show terminal" })
+				}
 				aria-pressed={terminal.open}
 				className={cn(
 					"inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-background/80 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-surface-hover",
@@ -2808,8 +2817,15 @@ function ChatThreadPane({
 			if (!deleted) {
 				toast({
 					variant: "destructive",
-					title: "Delete failed",
-					description: "The session could not be removed from local history.",
+					title: t("deleteFailed", {
+						ns: "sessions",
+						defaultValue: "Delete failed",
+					}),
+					description: t("sessionNotRemoved", {
+						ns: "sessions",
+						defaultValue:
+							"The session could not be removed from local history.",
+					}),
 				});
 				return;
 			}
@@ -2833,10 +2849,17 @@ function ChatThreadPane({
 			const description =
 				error instanceof Error
 					? error.message
-					: "The session could not be removed from local history.";
+					: t("sessionNotRemoved", {
+							ns: "sessions",
+							defaultValue:
+								"The session could not be removed from local history.",
+						});
 			toast({
 				variant: "destructive",
-				title: "Delete failed",
+				title: t("deleteFailed", {
+					ns: "sessions",
+					defaultValue: "Delete failed",
+				}),
 				description,
 			});
 		} finally {
@@ -3167,7 +3190,10 @@ function ChatThreadPane({
 				);
 			} catch (error) {
 				toast({
-					title: "Rename failed",
+					title: t("renameFailed", {
+						ns: "sessions",
+						defaultValue: "Rename failed",
+					}),
 					description: humanizeCloudSessionError(
 						error instanceof Error ? error.message : String(error),
 					),
@@ -3567,27 +3593,48 @@ function ChatThreadPane({
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete Session?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{t("deleteOpenSessionTitle", {
+								ns: "sessions",
+								defaultValue: "Delete Session?",
+							})}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{isCloudSession
-								? "This cloud session and its workspace will be deleted."
-								: "This session will be removed from local history."}
+								? t("deleteOpenCloud", {
+										ns: "sessions",
+										defaultValue:
+											"This cloud session and its workspace will be deleted.",
+									})
+								: t("deleteOpenLocal", {
+										ns: "sessions",
+										defaultValue:
+											"This session will be removed from local history.",
+									})}
 							{!isCloudSession &&
 							isTaskWorktreePath(config.workspaceRoot || config.cwd || "")
-								? ` ${TASK_WORKTREE_DELETE_WARNING}`
+								? ` ${t("worktreeDeleteWarning", {
+										ns: "sessions",
+										defaultValue: TASK_WORKTREE_DELETE_WARNING,
+									})}`
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={deletingSession}>
-							Cancel
+							{t("cancel", { ns: "sessions", defaultValue: "Cancel" })}
 						</AlertDialogCancel>
 						<AlertDialogAction
 							className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
 							disabled={deletingSession}
 							onClick={() => void handleDeleteSession()}
 						>
-							{deletingSession ? "Deleting..." : "Delete"}
+							{deletingSession
+								? t("deleting", {
+										ns: "sessions",
+										defaultValue: "Deleting...",
+									})
+								: t("delete", { ns: "sessions", defaultValue: "Delete" })}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

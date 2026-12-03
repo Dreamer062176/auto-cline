@@ -87,10 +87,29 @@ impl DesktopActionState {
     }
 }
 
+struct OwnedMenuLabels {
+    items: Mutex<Vec<(MenuItem<tauri::Wry>, &'static str)>>,
+}
+
+#[cfg(target_os = "macos")]
+fn remember_menu_label(app: &tauri::App, item: &MenuItem<tauri::Wry>, english: &'static str) {
+    let Some(state) = app.try_state::<OwnedMenuLabels>() else {
+        return;
+    };
+    if let Ok(mut items) = state.items.lock() {
+        items.push((item.clone(), english));
+    }
+}
+
 struct TrayMenuState {
     status: MenuItem<tauri::Wry>,
     hub_healthy: Mutex<bool>,
     running_sessions: MenuItem<tauri::Wry>,
+    running_count: Mutex<u32>,
+    new_session: MenuItem<tauri::Wry>,
+    settings: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+    language: Mutex<String>,
     // Shared by the tray menu and (on macOS) the application menu; None when
     // this build cannot update itself. Its label follows the updater state.
     check_for_updates: Option<MenuItem<tauri::Wry>>,
@@ -169,31 +188,124 @@ impl UpdateState {
     }
 }
 
-fn tray_status_text(update_status: &UpdateStatus, hub_healthy: bool) -> &'static str {
-    match update_status.state.as_str() {
-        "checking" => "Status: Checking for Updates",
-        "downloading" => "Status: Downloading Update",
-        "ready" => "Status: Update Available",
-        "error" => "Status: Update Check Failed",
-        _ if hub_healthy => "Status: Healthy",
-        _ => "Status: Hub Disconnected",
-    }
+fn ui_zh(language: &str) -> bool {
+    language == "zh-CN"
 }
 
-// Label for the "Check for Updates..." menu item. While a cycle is in flight
-// the item is disabled (see update_menu_item_enabled) and narrates progress;
-// once an update is staged it turns into the restart action instead.
+#[cfg(test)]
+fn tray_status_text(update_status: &UpdateStatus, hub_healthy: bool) -> String {
+    tray_status_text_for(update_status, hub_healthy, "en")
+}
+
+fn tray_status_text_for(
+    update_status: &UpdateStatus,
+    hub_healthy: bool,
+    language: &str,
+) -> String {
+    let zh = ui_zh(language);
+    match update_status.state.as_str() {
+        "checking" => {
+            if zh {
+                "状态：正在检查更新"
+            } else {
+                "Status: Checking for Updates"
+            }
+        }
+        "downloading" => {
+            if zh {
+                "状态：正在下载更新"
+            } else {
+                "Status: Downloading Update"
+            }
+        }
+        "ready" => {
+            if zh {
+                "状态：有可用更新"
+            } else {
+                "Status: Update Available"
+            }
+        }
+        "error" => {
+            if zh {
+                "状态：检查更新失败"
+            } else {
+                "Status: Update Check Failed"
+            }
+        }
+        _ if hub_healthy => {
+            if zh {
+                "状态：正常"
+            } else {
+                "Status: Healthy"
+            }
+        }
+        _ => {
+            if zh {
+                "状态：Hub 未连接"
+            } else {
+                "Status: Hub Disconnected"
+            }
+        }
+    }
+    .to_string()
+}
+
 fn update_menu_item_text(update_status: &UpdateStatus) -> String {
+    update_menu_item_text_for(update_status, "en")
+}
+
+fn update_menu_item_text_for(update_status: &UpdateStatus, language: &str) -> String {
+    let zh = ui_zh(language);
     match (
         update_status.state.as_str(),
         update_status.version.as_deref(),
     ) {
-        ("checking", _) => "Checking for Updates...".to_string(),
-        ("downloading", Some(version)) => format!("Downloading Update v{version}..."),
-        ("downloading", None) => "Downloading Update...".to_string(),
-        ("ready", Some(version)) => format!("Restart to Update to v{version}"),
-        ("ready", None) => "Restart to Update".to_string(),
-        _ => "Check for Updates...".to_string(),
+        ("checking", _) => {
+            if zh {
+                "正在检查更新…"
+            } else {
+                "Checking for Updates..."
+            }
+            .to_string()
+        }
+        ("downloading", Some(version)) => {
+            if zh {
+                format!("正在下载更新 v{version}…")
+            } else {
+                format!("Downloading Update v{version}...")
+            }
+        }
+        ("downloading", None) => {
+            if zh {
+                "正在下载更新…"
+            } else {
+                "Downloading Update..."
+            }
+            .to_string()
+        }
+        ("ready", Some(version)) => {
+            if zh {
+                format!("重启以更新到 v{version}")
+            } else {
+                format!("Restart to Update to v{version}")
+            }
+        }
+        ("ready", None) => {
+            if zh {
+                "重启以完成更新"
+            } else {
+                "Restart to Update"
+            }
+            .to_string()
+        }
+        _ => {
+            if zh {
+                "检查更新…"
+            } else {
+                "Check for Updates..."
+            }
+            .to_string()
+        }
     }
 }
 
@@ -202,19 +314,52 @@ fn update_menu_item_enabled(update_status: &UpdateStatus) -> bool {
 }
 
 fn running_sessions_text(running_sessions: u32) -> String {
+    running_sessions_text_for(running_sessions, "en")
+}
+
+fn running_sessions_text_for(running_sessions: u32, language: &str) -> String {
+    if ui_zh(language) {
+        return format!("{running_sessions} 个会话运行中");
+    }
     match running_sessions {
         1 => "1 session running".to_string(),
         count => format!("{count} sessions running"),
     }
 }
 
+fn tray_action_label(language: &str, english: &str) -> String {
+    if !ui_zh(language) {
+        return english.to_string();
+    }
+    match english {
+        "New Session" => "新会话",
+        "Settings" => "设置",
+        "Quit" => "退出",
+        "Keybindings…" => "快捷键…",
+        "Zoom In" => "放大",
+        "Zoom Out" => "缩小",
+        "Actual Size" => "实际大小",
+        "Export Diagnostics…" => "导出诊断信息…",
+        "View" => "视图",
+        _ => english,
+    }
+    .to_string()
+}
+
 // app_name is package_info().name (the configured productName), so beta
 // builds ("Cline Beta") identify themselves in the tooltip too.
 fn tray_tooltip_text(app_name: &str, running_sessions: u32) -> String {
+    tray_tooltip_text_for(app_name, running_sessions, "en")
+}
+
+fn tray_tooltip_text_for(app_name: &str, running_sessions: u32, language: &str) -> String {
     if running_sessions == 0 {
         app_name.to_string()
     } else {
-        format!("{app_name} — {}", running_sessions_text(running_sessions))
+        format!(
+            "{app_name} — {}",
+            running_sessions_text_for(running_sessions, language)
+        )
     }
 }
 
@@ -230,11 +375,16 @@ fn refresh_tray_status(app: &tauri::AppHandle, update_state: &UpdateState) {
         .map(|healthy| *healthy)
         .unwrap_or(false);
     let update_status = update_state.snapshot();
+    let language = tray_menu
+        .language
+        .lock()
+        .map(|value| value.clone())
+        .unwrap_or_else(|_| "en".to_string());
     let _ = tray_menu
         .status
-        .set_text(tray_status_text(&update_status, hub_healthy));
+        .set_text(tray_status_text_for(&update_status, hub_healthy, &language));
     if let Some(item) = &tray_menu.check_for_updates {
-        let _ = item.set_text(update_menu_item_text(&update_status));
+        let _ = item.set_text(update_menu_item_text_for(&update_status, &language));
         let _ = item.set_enabled(update_menu_item_enabled(&update_status));
     }
 }
@@ -1366,6 +1516,7 @@ fn setup_application_menu(
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.first() {
         let keybindings =
             MenuItem::with_id(app, KEYBINDINGS_MENU_ID, "Keybindings…", true, None::<&str>)?;
+        remember_menu_label(app, &keybindings, "Keybindings…");
         // The default macOS menu has no Settings item, so sit right below
         // About (and "Check for Updates…" when present).
         let position = if check_for_updates.is_some() { 2 } else { 1 };
@@ -1386,6 +1537,9 @@ fn setup_application_menu(
         true,
         Some("CmdOrCtrl+0"),
     )?;
+    remember_menu_label(app, &zoom_in, "Zoom In");
+    remember_menu_label(app, &zoom_out, "Zoom Out");
+    remember_menu_label(app, &zoom_reset, "Actual Size");
     let separator = PredefinedMenuItem::separator(app)?;
 
     let export_diagnostics = MenuItem::with_id(
@@ -1397,6 +1551,8 @@ fn setup_application_menu(
     )?;
     let help_keybindings =
         MenuItem::with_id(app, KEYBINDINGS_MENU_ID, "Keybindings…", true, None::<&str>)?;
+    remember_menu_label(app, &export_diagnostics, "Export Diagnostics…");
+    remember_menu_label(app, &help_keybindings, "Keybindings…");
     let mut help_menu = None;
     let mut view_menu = None;
     for item in menu.items()? {
@@ -1513,6 +1669,15 @@ fn setup_tray_icon(
 ) -> tauri::Result<()> {
     let status = MenuItem::new(app, "Status: Healthy", false, None::<&str>)?;
     let running_sessions = MenuItem::new(app, running_sessions_text(0), false, None::<&str>)?;
+    let new_session = MenuItem::with_id(
+        app,
+        TRAY_NEW_SESSION_MENU_ID,
+        "New Session",
+        true,
+        None::<&str>,
+    )?;
+    let settings = MenuItem::with_id(app, TRAY_SETTINGS_MENU_ID, "Settings", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, TRAY_QUIT_MENU_ID, "Quit", true, None::<&str>)?;
     let mut menu = MenuBuilder::new(app)
         .text(
             TRAY_OPEN_MENU_ID,
@@ -1530,12 +1695,12 @@ fn setup_tray_icon(
     }
     let menu = menu
         .separator()
-        .text(TRAY_NEW_SESSION_MENU_ID, "New Session")
+        .item(&new_session)
         .item(&running_sessions)
         .separator()
-        .text(TRAY_SETTINGS_MENU_ID, "Settings")
+        .item(&settings)
         .separator()
-        .text(TRAY_QUIT_MENU_ID, "Quit")
+        .item(&quit)
         .build()?;
 
     // This is the same glyph used by webview/components/cline-logo.tsx,
@@ -1569,6 +1734,11 @@ fn setup_tray_icon(
         status,
         hub_healthy: Mutex::new(true),
         running_sessions,
+        running_count: Mutex::new(0),
+        new_session,
+        settings,
+        quit,
+        language: Mutex::new("en".to_string()),
         check_for_updates,
     });
     Ok(())
@@ -1590,24 +1760,107 @@ fn set_tray_status(
     if let Ok(mut healthy) = tray_menu.hub_healthy.lock() {
         *healthy = hub_healthy;
     }
+    if let Ok(mut count) = tray_menu.running_count.lock() {
+        *count = running_sessions;
+    }
+    let language = tray_menu
+        .language
+        .lock()
+        .map(|value| value.clone())
+        .unwrap_or_else(|_| "en".to_string());
     tray_menu
         .status
-        .set_text(tray_status_text(&update_state.snapshot(), hub_healthy))
+        .set_text(tray_status_text_for(
+            &update_state.snapshot(),
+            hub_healthy,
+            &language,
+        ))
         .map_err(|error| format!("failed updating tray status: {error}"))?;
     tray_menu
         .running_sessions
-        .set_text(running_sessions_text(running_sessions))
+        .set_text(running_sessions_text_for(running_sessions, &language))
         .map_err(|error| format!("failed updating tray session count: {error}"))?;
+    if let Some(item) = &tray_menu.check_for_updates {
+        item.set_text(update_menu_item_text_for(
+            &update_state.snapshot(),
+            &language,
+        ))
+        .map_err(|error| format!("failed updating update menu item: {error}"))?;
+    }
     if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
-        tray.set_tooltip(Some(tray_tooltip_text(
+        tray.set_tooltip(Some(tray_tooltip_text_for(
             app.package_info().name.as_str(),
             running_sessions,
+            &language,
         )))
         .map_err(|error| format!("failed updating tray tooltip: {error}"))?;
         tray.set_title(tray_badge_text(running_sessions))
             .map_err(|error| format!("failed updating tray badge: {error}"))?;
     }
     Ok(())
+}
+
+fn apply_owned_menu_language(app: &tauri::AppHandle, language: &str) {
+    let Some(tray_menu) = app.try_state::<TrayMenuState>() else {
+        return;
+    };
+    if let Ok(mut stored) = tray_menu.language.lock() {
+        *stored = language.to_string();
+    }
+    let _ = tray_menu
+        .new_session
+        .set_text(tray_action_label(language, "New Session"));
+    let _ = tray_menu
+        .settings
+        .set_text(tray_action_label(language, "Settings"));
+    let _ = tray_menu
+        .quit
+        .set_text(tray_action_label(language, "Quit"));
+    let hub_healthy = tray_menu
+        .hub_healthy
+        .lock()
+        .map(|healthy| *healthy)
+        .unwrap_or(false);
+    let running = tray_menu
+        .running_count
+        .lock()
+        .map(|count| *count)
+        .unwrap_or(0);
+    let _ = tray_menu
+        .running_sessions
+        .set_text(running_sessions_text_for(running, language));
+    if let Some(update_state) = app.try_state::<Arc<UpdateState>>() {
+        let snapshot = update_state.snapshot();
+        let _ = tray_menu
+            .status
+            .set_text(tray_status_text_for(&snapshot, hub_healthy, language));
+        if let Some(item) = &tray_menu.check_for_updates {
+            let _ = item.set_text(update_menu_item_text_for(&snapshot, language));
+        }
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
+        let _ = tray.set_tooltip(Some(tray_tooltip_text_for(
+            app.package_info().name.as_str(),
+            running,
+            language,
+        )));
+    }
+    if let Some(owned) = app.try_state::<OwnedMenuLabels>() {
+        let snapshot = owned
+            .items
+            .lock()
+            .map(|items| items.clone())
+            .unwrap_or_default();
+        for (item, english) in snapshot {
+            let _ = item.set_text(tray_action_label(language, english));
+        }
+    }
+}
+
+#[tauri::command]
+fn set_ui_language(app: tauri::AppHandle, language: String) {
+    let language = if ui_zh(&language) { "zh-CN" } else { "en" };
+    apply_owned_menu_language(&app, language);
 }
 
 fn main() {
@@ -1636,8 +1889,11 @@ fn main() {
         .manage(desktop_backend)
         .manage(Arc::new(UpdateState::default()))
         .manage(DesktopActionState::default())
-        .manage(terminal::TerminalState::default())
-        .setup(move |app| {
+            .manage(terminal::TerminalState::default())
+            .setup(move |app| {
+            app.manage(OwnedMenuLabels {
+                items: Mutex::new(Vec::new()),
+            });
             app.manage(AppContext {
                 launch_cwd: launch_cwd.clone(),
                 workspace_root: workspace_root.clone(),
@@ -1733,6 +1989,7 @@ fn main() {
             show_session_notification,
             drain_desktop_actions,
             set_tray_status,
+            set_ui_language,
             relaunch_app,
             quit_app,
             set_quit_shortcut_native,
@@ -1995,6 +2252,20 @@ mod tests {
         );
         assert_eq!(tray_badge_text(0), None);
         assert_eq!(tray_badge_text(3), Some("3".to_string()));
+    }
+
+    #[test]
+    fn tray_labels_switch_to_zh_cn() {
+        let healthy = UpdateStatus {
+            state: "idle".to_string(),
+            version: None,
+            error: None,
+        };
+        assert_eq!(tray_status_text_for(&healthy, true, "zh-CN"), "状态：正常");
+        assert_eq!(tray_action_label("zh-CN", "New Session"), "新会话");
+        assert_eq!(tray_action_label("en", "Settings"), "Settings");
+        assert_eq!(running_sessions_text_for(2, "zh-CN"), "2 个会话运行中");
+        assert_eq!(update_menu_item_text_for(&healthy, "zh-CN"), "检查更新…");
     }
 
     /// A stand-in sidecar that stays alive without ever publishing a ready

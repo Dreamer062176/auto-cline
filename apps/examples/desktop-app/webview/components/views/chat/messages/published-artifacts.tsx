@@ -9,6 +9,7 @@ import {
 	CarouselPrevious,
 } from "@cline/ui";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { imageAttachmentMediaType } from "@/lib/image-attachments";
 import { ArtifactDownload } from "./artifact-download";
 import { ArtifactImage } from "./artifact-image";
@@ -23,6 +24,7 @@ export function PublishedArtifacts({
 	sessionId: string;
 	reportedArtifactIds?: ReadonlySet<string>;
 }) {
+	const { t } = useTranslation("chat");
 	const images: ReactNode[] = [];
 	const otherFiles: ReactNode[] = [];
 	for (const [index, file] of files.entries()) {
@@ -72,12 +74,18 @@ export function PublishedArtifacts({
 	return (
 		<div className="min-w-0 space-y-2 py-1 text-sm">
 			{images.length > 0 && (
-				<Carousel aria-label="Published images" opts={{ loop: true }}>
+				<Carousel
+					aria-label={t("publishedImages", { defaultValue: "Published images" })}
+					opts={{ loop: true }}
+				>
 					<CarouselContent>{images}</CarouselContent>
 					{images.length > 1 && (
 						<div className="mt-2 flex items-center justify-end gap-2">
 							<span className="mr-auto text-muted-foreground">
-								{images.length} images
+								{t("imageCount", {
+									n: images.length,
+									defaultValue: "{{n}} images",
+								})}
 							</span>
 							<CarouselPrevious className="rounded-md border border-border p-2 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" />
 							<CarouselNext className="rounded-md border border-border p-2 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" />

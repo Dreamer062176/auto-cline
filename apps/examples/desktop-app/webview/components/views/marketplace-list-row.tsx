@@ -1,5 +1,6 @@
 import { BadgeCheck, Check, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 /** Presentation for one marketplace primitive type (skill, MCP, ...). */
@@ -79,6 +80,7 @@ export function MarketplaceListRow({
 	onSelect: () => void;
 	selected: boolean;
 }) {
+	const { t } = useTranslation("marketplace");
 	return (
 		<button
 			className={cn(
@@ -105,7 +107,7 @@ export function MarketplaceListRow({
 			{showType ? <MarketplaceTypePill meta={meta} /> : null}
 			{installed ? (
 				<Check
-					aria-label="Installed"
+					aria-label={t("installed", { defaultValue: "Installed" })}
 					className="size-3.5 shrink-0 text-emerald-500"
 				/>
 			) : null}

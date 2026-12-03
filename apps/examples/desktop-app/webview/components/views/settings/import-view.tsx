@@ -2,6 +2,7 @@
 
 import { Import } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ImportSessionsDialog } from "@/components/import-sessions-dialog";
 import { Button } from "@/components/ui/button";
 import { desktopClient } from "@/lib/desktop-client";
@@ -16,20 +17,44 @@ import { PageFrame, PageHeader } from "../page-layout";
 function toolStatus(
 	tool: SessionImportTool,
 	scan: ListImportableSessionsResponse,
+	t: (
+		key: string,
+		options?: { defaultValue: string; count?: number; found?: string; imported?: number },
+	) => string,
 ): string {
 	if (!scan.installedTools.includes(tool)) {
-		return "Not detected on this machine";
+		return t("importNotDetected", {
+			defaultValue: "Not detected on this machine",
+		});
 	}
 	const sessions = scan.sessions.filter((session) => session.tool === tool);
-	if (sessions.length === 0) return "No sessions found";
+	if (sessions.length === 0) {
+		return t("importNoSessionsFound", { defaultValue: "No sessions found" });
+	}
 	const imported = sessions.filter(
 		(session) => session.alreadyImportedSessionId,
 	).length;
-	const found = `${sessions.length} session${sessions.length === 1 ? "" : "s"} found`;
-	return imported > 0 ? `${found} · ${imported} already imported` : found;
+	const found =
+		sessions.length === 1
+			? t("importOneSessionFound", {
+					defaultValue: "{{count}} session found",
+					count: sessions.length,
+				})
+			: t("importManySessionsFound", {
+					defaultValue: "{{count}} sessions found",
+					count: sessions.length,
+				});
+	return imported > 0
+		? t("importFoundAlreadyImported", {
+				defaultValue: "{{found}} · {{imported}} already imported",
+				found,
+				imported,
+			})
+		: found;
 }
 
 export function ImportContent() {
+	const { t } = useTranslation("settings");
 	const [scan, setScan] = useState<ListImportableSessionsResponse | null>(null);
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [dialogOpen, setDialogOpen] = useState(false);
@@ -68,11 +93,14 @@ export function ImportContent() {
 				actions={
 					<Button onClick={() => setDialogOpen(true)} type="button">
 						<Import className="size-4" />
-						Import sessions
+						{t("importSessions", { defaultValue: "Import sessions" })}
 					</Button>
 				}
-				description="Bring your conversation history from other coding tools into Cline. Imported sessions show up in your history and can be continued here."
-				title="Import"
+				description={t("importDescription", {
+					defaultValue:
+						"Bring your conversation history from other coding tools into Cline. Imported sessions show up in your history and can be continued here.",
+				})}
+				title={t("importTitle", { defaultValue: "Import" })}
 			/>
 			<section className="max-w-2xl">
 				{SESSION_IMPORT_TOOL_ORDER.map((tool, index) => (
@@ -90,17 +118,22 @@ export function ImportContent() {
 							</p>
 							<p className="text-sm text-muted-foreground">
 								{scan
-									? toolStatus(tool, scan)
+									? toolStatus(tool, scan, t)
 									: scanError
-										? "Scan failed"
-										: "Scanning…"}
+										? t("importScanFailedShort", {
+												defaultValue: "Scan failed",
+											})
+										: t("importScanning", { defaultValue: "Scanning…" })}
 							</p>
 						</div>
 					</div>
 				))}
 				{scanError ? (
 					<p className="mt-4 text-sm text-destructive" role="alert">
-						Couldn't scan for sessions: {scanError}
+						{t("importScanFailed", {
+							defaultValue: "Couldn't scan for sessions: {{error}}",
+							error: scanError,
+						})}
 					</p>
 				) : null}
 			</section>

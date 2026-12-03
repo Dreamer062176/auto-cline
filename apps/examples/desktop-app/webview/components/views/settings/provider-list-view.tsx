@@ -26,6 +26,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOAuthUserCode } from "@/hooks/use-oauth-user-code";
@@ -59,6 +60,8 @@ const EMBEDDED_INPUT_CLASS =
 	"h-7 flex-1 border-0 bg-transparent px-0 text-sm shadow-none outline-none placeholder:text-muted-foreground dark:bg-transparent focus-visible:ring-0";
 
 const FAVORITE_MODELS_STORAGE_KEY = "cline.favorite-provider-models.v1";
+
+const PROVIDER_SECTION_KEYS = ["Configured", "Popular", "All providers"];
 
 // Providers whose model lists carry recommended-feed tiers (see the SDK's
 // applyClineFeaturedModels). Only these are worth a per-card list fetch.
@@ -116,19 +119,20 @@ function writeFavoriteModels(value: Record<string, string[]>): void {
 // Shared bits
 // -----------------------------------------------------------
 
-const AUTH_KIND_LABEL: Record<ProviderAuthKind, string> = {
-	oauth: "Sign in",
-	local: "Local CLI",
-	"api-key": "API key",
-};
-
 function AuthKindHint({ kind }: { kind: ProviderAuthKind }) {
+	const { t } = useTranslation("settings");
+	const label =
+		kind === "oauth"
+			? t("authSignIn", { defaultValue: "Sign in" })
+			: kind === "local"
+				? t("authLocalCli", { defaultValue: "Local CLI" })
+				: t("authApiKey", { defaultValue: "API key" });
 	const Icon =
 		kind === "oauth" ? Globe : kind === "local" ? MonitorSmartphone : KeyRound;
 	return (
 		<span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
 			<Icon aria-hidden="true" className="size-3" />
-			{AUTH_KIND_LABEL[kind]}
+			{label}
 		</span>
 	);
 }
@@ -198,6 +202,7 @@ function ProviderRow({
 	onConfigure: (id: string) => void;
 	selected: boolean;
 }) {
+	const { t } = useTranslation("settings");
 	const connected = isProviderConnected(provider);
 	const authKind = getProviderAuthKind(provider);
 	return (
@@ -214,7 +219,7 @@ function ProviderRow({
 			</p>
 			{connected ? (
 				<span className="shrink-0 text-xs font-medium text-muted-foreground">
-					Configured
+					{t("configured", { defaultValue: "Configured" })}
 				</span>
 			) : (
 				<AuthKindHint kind={authKind} />
@@ -281,9 +286,10 @@ export function ProviderListContent({
 	selectedProviderId?: string | null;
 	variant?: "page" | "panel";
 }) {
+	const { t } = useTranslation("settings");
 	const [providerSearch, setProviderSearch] = useState("");
 	const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
-		new Set(),
+		() => new Set(PROVIDER_SECTION_KEYS),
 	);
 	const toggleSection = (title: string) => {
 		setCollapsedSections((current) => {
@@ -352,14 +358,21 @@ export function ProviderListContent({
 								isPanel ? "text-2xl" : "text-3xl",
 							)}
 						>
-							Bring your own key
+							{t("bringYourOwnKey", { defaultValue: "Bring your own key" })}
 						</h1>
 						<InUseBadge section="Providers" />
 					</div>
 					<p className="mt-3 text-base leading-6 text-muted-foreground">
 						{connectedCount === 0
-							? "Connect a provider to start using models."
-							: `${connectedCount} configured · ${providers.length} available`}
+							? t("connectProviderToStart", {
+									defaultValue: "Connect a provider to start using models.",
+								})
+							: t("providerCounts", {
+									connected: connectedCount,
+									available: providers.length,
+									defaultValue:
+										"{{connected}} configured · {{available}} available",
+								})}
 					</p>
 				</div>
 				<Button
@@ -368,7 +381,7 @@ export function ProviderListContent({
 					type="button"
 				>
 					<PlusCircle className="size-4" />
-					Add provider
+					{t("addProviderAction", { defaultValue: "Add provider" })}
 				</Button>
 			</div>
 
@@ -378,20 +391,32 @@ export function ProviderListContent({
 				<div className="flex h-9 items-center gap-2 rounded border bg-background px-3">
 					<Search className="size-4 shrink-0 text-muted-foreground" />
 					<Input
-						aria-label="Search model providers"
+						aria-label={t("searchModelProviders", {
+							defaultValue: "Search model providers",
+						})}
 						className={EMBEDDED_INPUT_CLASS}
 						onChange={(event) => {
-							setProviderSearch(event.target.value);
-							setCollapsedSections(new Set());
+							const value = event.target.value;
+							setProviderSearch(value);
+							setCollapsedSections(
+								value.trim() ? new Set() : new Set(PROVIDER_SECTION_KEYS),
+							);
 						}}
-						placeholder="Search providers"
+						placeholder={t("searchProviders", {
+							defaultValue: "Search providers",
+						})}
 						value={providerSearch}
 					/>
 					{providerSearch ? (
 						<button
-							aria-label="Clear provider search"
+							aria-label={t("clearProviderSearch", {
+								defaultValue: "Clear provider search",
+							})}
 							className="grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground"
-							onClick={() => setProviderSearch("")}
+							onClick={() => {
+								setProviderSearch("");
+								setCollapsedSections(new Set(PROVIDER_SECTION_KEYS));
+							}}
 							type="button"
 						>
 							<X className="size-3.5" />
@@ -401,7 +426,7 @@ export function ProviderListContent({
 			</div>
 
 			<section
-				aria-label="Model providers"
+				aria-label={t("modelProviders", { defaultValue: "Model providers" })}
 				className={cn(
 					"min-h-0 flex-1 overflow-y-auto overscroll-contain",
 					isPanel ? "max-w-none" : "max-w-2xl",
@@ -411,13 +436,16 @@ export function ProviderListContent({
 			>
 				{filteredProviders.length === 0 ? (
 					<div className="border-y px-2 py-6 text-base text-muted-foreground">
-						No providers match "{providerSearch.trim()}".
+						{t("noProvidersMatch", {
+							query: providerSearch.trim(),
+							defaultValue: 'No providers match "{{query}}".',
+						})}
 					</div>
 				) : null}
 
 				{connectedProviders.length > 0 ? (
 					<ProviderSection
-						title="Configured"
+						title={t("configured", { defaultValue: "Configured" })}
 						expanded={!collapsedSections.has("Configured")}
 						onToggle={() => toggleSection("Configured")}
 					>
@@ -431,10 +459,12 @@ export function ProviderListContent({
 						onToggle={() => toggleSection("Popular")}
 						description={
 							connectedProviders.length === 0 && !providerSearchQuery
-								? "Sign in or add an API key to connect."
+								? t("signInOrAddKey", {
+										defaultValue: "Sign in or add an API key to connect.",
+									})
 								: undefined
 						}
-						title="Popular"
+						title={t("popular", { defaultValue: "Popular" })}
 					>
 						{renderRows(popularProviders)}
 					</ProviderSection>
@@ -442,7 +472,7 @@ export function ProviderListContent({
 
 				{otherProviders.length > 0 ? (
 					<ProviderSection
-						title="All providers"
+						title={t("allProviders", { defaultValue: "All providers" })}
 						expanded={!collapsedSections.has("All providers")}
 						onToggle={() => toggleSection("All providers")}
 					>
@@ -475,6 +505,7 @@ function ConfigFieldRow({
 	onDraftChange: (value: string) => void;
 	onCommit: (value: string | boolean) => void;
 }) {
+	const { t } = useTranslation("settings");
 	const valueText = fieldValueToString(value);
 	const isSecret = field.type === "password" || field.secret;
 	const providerKeyUrl = getProviderApiKeyUrl(provider);
@@ -493,7 +524,11 @@ function ConfigFieldRow({
 						onClick={() => void openExternalUrl(providerKeyUrl)}
 						type="button"
 					>
-						{provider.docLabel || `Get a ${provider.name} API key`}
+						{provider.docLabel ||
+							t("getProviderApiKey", {
+								name: provider.name,
+								defaultValue: "Get a {{name}} API key",
+							})}
 						<ExternalLink className="size-3.5" />
 					</button>
 				) : null}
@@ -513,7 +548,7 @@ function ConfigFieldRow({
 					onChange={(event) => onCommit(event.target.value)}
 					value={valueText}
 				>
-					<option value="">Not set</option>
+					<option value="">{t("notSet", { defaultValue: "Not set" })}</option>
 					{field.options?.map((option) => (
 						<option key={String(option.value)} value={String(option.value)}>
 							{option.label}
@@ -545,7 +580,11 @@ function ConfigFieldRow({
 					{isSecret ? (
 						<>
 							<Button
-								aria-label={shown ? "Hide secret" : "Show secret"}
+								aria-label={
+									shown
+										? t("hideSecret", { defaultValue: "Hide secret" })
+										: t("showSecret", { defaultValue: "Show secret" })
+								}
 								className="rounded-md p-1 text-muted-foreground hover:text-foreground "
 								onClick={onToggleShown}
 								variant="ghost"
@@ -557,7 +596,10 @@ function ConfigFieldRow({
 								)}
 							</Button>
 							<Button
-								aria-label={`Copy ${field.label}`}
+								aria-label={t("copyField", {
+									label: field.label,
+									defaultValue: "Copy {{label}}",
+								})}
 								className="rounded-md p-1 text-muted-foreground hover:text-foreground "
 								onClick={() => navigator.clipboard.writeText(valueText)}
 								variant="ghost"
@@ -599,6 +641,7 @@ export function ProviderDetailContent({
 	onDisconnect?: () => void;
 	variant?: "page" | "panel";
 }) {
+	const { t } = useTranslation("settings");
 	const deviceUserCode = useOAuthUserCode(oauthLoginPending);
 	const [shownSecrets, setShownSecrets] = useState<Record<string, boolean>>({});
 	const [localConfigValues, setLocalConfigValues] = useState<
@@ -817,11 +860,15 @@ export function ProviderDetailContent({
 					<div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
 						<div className="min-w-0">
 							<p className="text-sm font-medium text-foreground">
-								Signed in via browser
+								{t("signedInViaBrowser", {
+									defaultValue: "Signed in via browser",
+								})}
 							</p>
 							<p className="text-xs text-muted-foreground">
-								This provider authenticates with your account — no API key
-								needed.
+								{t("oauthAccountHint", {
+									defaultValue:
+										"This provider authenticates with your account — no API key needed.",
+								})}
 							</p>
 						</div>
 					</div>
@@ -829,7 +876,9 @@ export function ProviderDetailContent({
 					<div className="flex flex-col">
 						<div className="mb-2 flex items-center justify-between gap-4">
 							<p className="text-sm text-muted-foreground">
-								Configured with an API key.
+								{t("configuredWithApiKey", {
+									defaultValue: "Configured with an API key.",
+								})}
 							</p>
 						</div>
 						{apiKeyField ? renderConfigFieldRow(apiKeyField) : null}
@@ -837,10 +886,16 @@ export function ProviderDetailContent({
 				) : (
 					<div className="rounded-lg border px-4 py-4">
 						<p className="text-sm font-medium text-foreground">
-							Sign in to {provider.name}
+							{t("signInToProvider", {
+								name: provider.name,
+								defaultValue: "Sign in to {{name}}",
+							})}
 						</p>
 						<p className="mt-1 text-xs text-muted-foreground">
-							Connects through your browser. No API key needed.
+							{t("browserSignInHint", {
+								defaultValue:
+									"Connects through your browser. No API key needed.",
+							})}
 						</p>
 						{onOAuthLogin ? (
 							<Button
@@ -855,14 +910,20 @@ export function ProviderDetailContent({
 								) : null}
 								<span>
 									{oauthLoginPending
-										? "Waiting for browser..."
-										: "Sign in with browser"}
+										? t("waitingForBrowser", {
+												defaultValue: "Waiting for browser...",
+											})
+										: t("signInWithBrowser", {
+												defaultValue: "Sign in with browser",
+											})}
 								</span>
 							</Button>
 						) : null}
 						{oauthLoginPending && deviceUserCode ? (
 							<p className="mt-3 text-xs text-muted-foreground">
-								Confirm this code in your browser:{" "}
+								{t("confirmBrowserCode", {
+									defaultValue: "Confirm this code in your browser:",
+								})}{" "}
 								<span className="font-mono font-medium text-foreground">
 									{deviceUserCode}
 								</span>
@@ -878,7 +939,9 @@ export function ProviderDetailContent({
 									type="button"
 									variant="ghost"
 								>
-									Use an API key instead
+									{t("useApiKeyInstead", {
+										defaultValue: "Use an API key instead",
+									})}
 									<ChevronDown
 										aria-hidden="true"
 										className={cn(
@@ -902,11 +965,15 @@ export function ProviderDetailContent({
 				<div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
 					<div className="min-w-0">
 						<p className="text-sm font-medium text-foreground">
-							Uses your local CLI sign-in
+							{t("usesLocalCli", {
+								defaultValue: "Uses your local CLI sign-in",
+							})}
 						</p>
 						<p className="text-xs text-muted-foreground">
-							Credentials come from the provider's own CLI on this machine — no
-							API key needed.
+							{t("localCliHint", {
+								defaultValue:
+									"Credentials come from the provider's own CLI on this machine — no API key needed.",
+							})}
 						</p>
 					</div>
 					{!connected && onConnect && (
@@ -916,7 +983,7 @@ export function ProviderDetailContent({
 							size="sm"
 							type="button"
 						>
-							Connect
+							{t("connect", { defaultValue: "Connect" })}
 						</Button>
 					)}
 				</div>
@@ -931,9 +998,10 @@ export function ProviderDetailContent({
 				{!connected ? (
 					<div className="mt-4 flex items-center justify-between gap-4">
 						<p className="text-xs text-muted-foreground">
-							Saving an API key configures this provider automatically. Use
-							Connect if it reads credentials from your environment or a local
-							endpoint.
+							{t("apiKeyAutoConfigure", {
+								defaultValue:
+									"Saving an API key configures this provider automatically. Use Connect if it reads credentials from your environment or a local endpoint.",
+							})}
 						</p>
 						{onConnect ? (
 							<Button
@@ -943,7 +1011,7 @@ export function ProviderDetailContent({
 								type="button"
 								variant="outline"
 							>
-								Connect
+								{t("connect", { defaultValue: "Connect" })}
 							</Button>
 						) : null}
 					</div>
@@ -963,7 +1031,9 @@ export function ProviderDetailContent({
 				<div className="mb-8 flex items-center gap-3">
 					{isPanel ? null : (
 						<Button
-							aria-label="Back to providers"
+							aria-label={t("backToProviders", {
+								defaultValue: "Back to providers",
+							})}
 							className="rounded-md p-1.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground "
 							onClick={onBack}
 							variant="ghost"
@@ -982,12 +1052,17 @@ export function ProviderDetailContent({
 								{provider.name}
 							</h1>
 							<span className="inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-								{connected ? "Configured" : "Not configured"}
+								{connected
+									? t("configured", { defaultValue: "Configured" })
+									: t("notConfigured", { defaultValue: "Not configured" })}
 							</span>
 						</div>
 						{connected && authKind !== "oauth" && authKind !== "local" ? (
 							<p className="mt-2 text-xs text-muted-foreground">
-								Changes to the fields below are saved automatically.
+								{t("fieldsSavedAutomatically", {
+									defaultValue:
+										"Changes to the fields below are saved automatically.",
+								})}
 							</p>
 						) : null}
 					</div>
@@ -1000,8 +1075,8 @@ export function ProviderDetailContent({
 							variant="outline"
 						>
 							{authKind === "oauth" && oauthConnected
-								? "Sign out"
-								: "Disconnect"}
+								? t("signOut", { defaultValue: "Sign out" })
+								: t("disconnect", { defaultValue: "Disconnect" })}
 						</Button>
 					) : null}
 				</div>
@@ -1020,10 +1095,10 @@ export function ProviderDetailContent({
 				<div className="flex h-12 shrink-0 items-center justify-between bg-muted/40 px-4">
 					<div className="flex items-center gap-1">
 						<h2 className="mr-1 text-lg font-medium text-muted-foreground">
-							Models
+							{t("models", { defaultValue: "Models" })}
 						</h2>
 						<Button
-							aria-label="Refresh models"
+							aria-label={t("refreshModels", { defaultValue: "Refresh models" })}
 							className="size-4 rounded-none p-0 text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground"
 							disabled={modelsLoading}
 							onClick={onLoadModels}
@@ -1036,7 +1111,7 @@ export function ProviderDetailContent({
 					</div>
 					{onUpdateModels ? (
 						<Button
-							aria-label="Add model"
+							aria-label={t("addModel", { defaultValue: "Add model" })}
 							className="size-4 rounded-none p-0 text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground"
 							disabled={modelsLoading}
 							onClick={() =>
@@ -1051,7 +1126,7 @@ export function ProviderDetailContent({
 				{isAddingModel ? (
 					<div className="flex shrink-0 items-center gap-2 border-t px-4 py-3">
 						<Input
-							aria-label="New model ID"
+							aria-label={t("newModelId", { defaultValue: "New model ID" })}
 							autoFocus
 							className="h-9 flex-1 font-mono"
 							onChange={(event) =>
@@ -1064,18 +1139,18 @@ export function ProviderDetailContent({
 								if (event.key === "Enter") addModel();
 								if (event.key === "Escape") setAddModelState(null);
 							}}
-							placeholder="Model ID"
+							placeholder={t("modelId", { defaultValue: "Model ID" })}
 							value={newModelId}
 						/>
 						<Button disabled={!newModelId.trim()} onClick={addModel} size="sm">
-							Add
+							{t("add", { defaultValue: "Add" })}
 						</Button>
 						<Button
 							onClick={() => setAddModelState(null)}
 							size="sm"
 							variant="ghost"
 						>
-							Cancel
+							{t("cancel", { defaultValue: "Cancel" })}
 						</Button>
 					</div>
 				) : null}
@@ -1092,7 +1167,7 @@ export function ProviderDetailContent({
 						<div className="mx-4 mt-4 flex h-9 shrink-0 items-center gap-2 rounded border bg-background px-3">
 							<Search className="size-4 shrink-0 text-muted-foreground" />
 							<Input
-								aria-label="Search models"
+								aria-label={t("searchModels", { defaultValue: "Search models" })}
 								className={EMBEDDED_INPUT_CLASS}
 								onChange={(event) =>
 									setModelSearchState({
@@ -1100,14 +1175,16 @@ export function ProviderDetailContent({
 										value: event.target.value,
 									})
 								}
-								placeholder="Search models by name or ID"
+								placeholder={t("searchModelsPlaceholder", {
+									defaultValue: "Search models by name or ID",
+								})}
 								spellCheck={false}
 								value={modelSearch}
 							/>
 						</div>
 						{filteredModelList.length > 0 ? (
 							<section
-								aria-label="Models"
+								aria-label={t("models", { defaultValue: "Models" })}
 								className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t"
 								// biome-ignore lint/a11y/noNoninteractiveTabindex: Allow keyboard scrolling of the model list.
 								tabIndex={0}
@@ -1125,15 +1202,25 @@ export function ProviderDetailContent({
 														className="inline-flex shrink-0 items-center rounded bg-surface-hover px-1 py-px font-sans text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground"
 														key={badge}
 													>
-														{badge}
+														{badge === "Recommended"
+															? t("recommended", {
+																	defaultValue: "Recommended",
+																})
+															: badge === "Free"
+																? t("free", { defaultValue: "Free" })
+																: badge}
 													</span>
 												))}
 												{/* Capability icons */}
 												{model.supportsAttachments && (
 													<span
-														aria-label="File support"
+														aria-label={t("fileSupport", {
+															defaultValue: "File support",
+														})}
 														role="img"
-														title="File support"
+														title={t("fileSupport", {
+															defaultValue: "File support",
+														})}
 													>
 														<FileIcon
 															aria-hidden="true"
@@ -1143,9 +1230,13 @@ export function ProviderDetailContent({
 												)}
 												{model.supportsVision && (
 													<span
-														aria-label="Image support"
+														aria-label={t("imageSupport", {
+															defaultValue: "Image support",
+														})}
 														role="img"
-														title="Image support"
+														title={t("imageSupport", {
+															defaultValue: "Image support",
+														})}
 													>
 														<ImageIcon
 															aria-hidden="true"
@@ -1158,9 +1249,13 @@ export function ProviderDetailContent({
 													model.operation !== "transcription" &&
 													model.operation !== "realtime" && (
 														<span
-															aria-label="Audio support"
+															aria-label={t("audioSupport", {
+																defaultValue: "Audio support",
+															})}
 															role="img"
-															title="Audio support"
+															title={t("audioSupport", {
+																defaultValue: "Audio support",
+															})}
 														>
 															<Mic
 																aria-hidden="true"
@@ -1170,9 +1265,13 @@ export function ProviderDetailContent({
 													)}
 												{model.supportsReasoning && (
 													<span
-														aria-label="Reasoning support"
+														aria-label={t("reasoningSupport", {
+															defaultValue: "Reasoning support",
+														})}
 														role="img"
-														title="Reasoning support"
+														title={t("reasoningSupport", {
+															defaultValue: "Reasoning support",
+														})}
 													>
 														<Brain
 															aria-hidden="true"
@@ -1187,17 +1286,22 @@ export function ProviderDetailContent({
 												</p>
 											) : null}
 											<button
-												aria-label={`Copy model ID ${model.id}`}
+												aria-label={t("copyModelIdNamed", {
+													id: model.id,
+													defaultValue: "Copy model ID {{id}}",
+												})}
 												className="mt-1 flex max-w-full items-center gap-1.5 px-1 text-left text-xs text-muted-foreground  hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 												onClick={() => copyModelId(model.id)}
-												title="Copy model ID"
+												title={t("copyModelId", {
+													defaultValue: "Copy model ID",
+												})}
 												type="button"
 											>
 												<span className="min-w-0 truncate">{model.id}</span>
 												<Copy className="size-3 shrink-0" />
 												{copiedModelId === model.id ? (
 													<span className="shrink-0 text-foreground">
-														Copied
+														{t("copied", { defaultValue: "Copied" })}
 													</span>
 												) : null}
 											</button>
@@ -1206,8 +1310,14 @@ export function ProviderDetailContent({
 										<Button
 											aria-label={
 												favoriteModelIds.has(model.id)
-													? `Unfavorite ${model.name}`
-													: `Favorite ${model.name}`
+													? t("unfavoriteModel", {
+															name: model.name,
+															defaultValue: "Unfavorite {{name}}",
+														})
+													: t("favoriteModel", {
+															name: model.name,
+															defaultValue: "Favorite {{name}}",
+														})
 											}
 											className={cn(
 												"ml-auto shrink-0 rounded-md p-1.5 transition-colors hover:bg-surface-hover hover:text-foreground",
@@ -1231,7 +1341,10 @@ export function ProviderDetailContent({
 						) : (
 							<div className="rounded-lg border border-border px-4 py-8 text-center">
 								<p className="text-sm text-muted-foreground">
-									No models match "{modelSearch.trim()}".
+									{t("noModelsMatch", {
+										query: modelSearch.trim(),
+										defaultValue: 'No models match "{{query}}".',
+									})}
 								</p>
 							</div>
 						)}
@@ -1240,8 +1353,11 @@ export function ProviderDetailContent({
 					<div className="rounded-lg border border-border px-4 py-8 text-center">
 						<p className="text-sm text-muted-foreground">
 							{modelsLoading
-								? "Loading models..."
-								: "No models available. Click refresh to load models."}
+								? t("loadingModels", { defaultValue: "Loading models..." })
+								: t("noModelsAvailable", {
+										defaultValue:
+											"No models available. Click refresh to load models.",
+									})}
 						</p>
 					</div>
 				)}

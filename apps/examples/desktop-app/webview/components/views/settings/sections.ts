@@ -34,7 +34,7 @@ export const PROVIDER_SECTIONS = [
 export type ProviderSection = (typeof PROVIDER_SECTIONS)[number];
 
 export const PROVIDER_SECTION_LABELS: Record<ProviderSection, string> = {
-	Account: "Cline Account",
+	Account: "Solis Account",
 	"Local Models": "Local",
 	Providers: "BYOK",
 };
@@ -54,7 +54,8 @@ export function readProviderSectionInUse(): ProviderSection {
 	if (!provider || provider === "cline" || provider === "cline-pass") {
 		return "Account";
 	}
-	return isLocalRuntime(provider) ? "Local Models" : "Providers";
+	const section = isLocalRuntime(provider) ? "Local Models" : "Providers";
+	return HIDDEN_SECTIONS.has(section) ? "Providers" : section;
 }
 
 // Customize is the unified hub for everything that extends Cline — skills,
@@ -79,7 +80,14 @@ export type SettingsSection =
 
 // Temporarily hidden from the sidebar. The views and routes still exist —
 // remove a section from this set to surface it again.
-const HIDDEN_SECTIONS: ReadonlySet<SettingsSection> = new Set(["Channels"]);
+const HIDDEN_SECTIONS: ReadonlySet<SettingsSection> = new Set([
+	"Channels",
+	"Local Models",
+]);
+
+export function isSettingsSectionHidden(section: SettingsSection): boolean {
+	return HIDDEN_SECTIONS.has(section);
+}
 
 export const SETTINGS_SECTIONS = ALL_SETTINGS_SECTIONS.filter(
 	(section) => !HIDDEN_SECTIONS.has(section),

@@ -3,6 +3,7 @@
 import "@xterm/xterm/css/xterm.css";
 
 import { Plus, SquareTerminal, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
@@ -56,6 +57,7 @@ function TerminalPanelForCwd({
 	onHeightChange,
 	onClose,
 }: TerminalPanelProps) {
+	const { t } = useTranslation("common");
 	const tabs = useSyncExternalStore(
 		subscribeTerminalTabs,
 		() => listTerminalTabs(cwd),
@@ -166,13 +168,13 @@ function TerminalPanelForCwd({
 
 	return (
 		<section
-			aria-label="Terminal"
+			aria-label={t("terminal", { defaultValue: "Terminal" })}
 			className="relative flex max-h-[80%] shrink-0 flex-col border-t border-border/70 bg-background"
 			style={{ height }}
 		>
 			{/* biome-ignore lint/a11y/useSemanticElements: a separator role is the ARIA pattern for a resize splitter */}
 			<div
-				aria-label="Resize terminal"
+				aria-label={t("resizeTerminal", { defaultValue: "Resize terminal" })}
 				aria-orientation="horizontal"
 				aria-valuemin={TERMINAL_PANEL_MIN_HEIGHT}
 				aria-valuenow={height}
@@ -212,10 +214,10 @@ function TerminalPanelForCwd({
 						/>
 					))}
 					<button
-						aria-label="New terminal"
+						aria-label={t("newTerminal", { defaultValue: "New terminal" })}
 						className="mb-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground"
 						onClick={() => createTerminalTab(cwd)}
-						title="New terminal"
+						title={t("newTerminal", { defaultValue: "New terminal" })}
 						type="button"
 					>
 						<Plus className="size-3.5" />
@@ -223,10 +225,12 @@ function TerminalPanelForCwd({
 				</div>
 				<div className="mb-0.5 ml-auto flex shrink-0 items-center">
 					<button
-						aria-label="Hide terminal"
+						aria-label={t("hideTerminal", { defaultValue: "Hide terminal" })}
 						className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground"
 						onClick={onClose}
-						title="Hide terminal (Ctrl+`)"
+						title={t("hideTerminalShortcut", {
+							defaultValue: "Hide terminal (Ctrl+`)",
+						})}
 						type="button"
 					>
 						<X className="size-3.5" />
@@ -252,6 +256,7 @@ function TerminalTabButton({
 	onSelect: () => void;
 	onClose: () => void;
 }) {
+	const { t } = useTranslation("common");
 	return (
 		<div className={cn("group/tab relative min-w-0", active && "-mb-px")}>
 			<button
@@ -269,13 +274,16 @@ function TerminalTabButton({
 				<span className="min-w-0 max-w-40 truncate">{tab.label}</span>
 			</button>
 			<button
-				aria-label={`Close ${tab.label}`}
+				aria-label={t("closeTerminal", {
+					label: tab.label,
+					defaultValue: "Close {{label}}",
+				})}
 				className="absolute right-1.5 top-1/2 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-surface-hover-lighter hover:text-foreground focus-visible:opacity-100 group-hover/tab:opacity-100"
 				onClick={(event) => {
 					event.stopPropagation();
 					onClose();
 				}}
-				title="Kill terminal"
+				title={t("killTerminal", { defaultValue: "Kill terminal" })}
 				type="button"
 			>
 				<X className="size-3" />

@@ -46,6 +46,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { AppUpdateIndicator } from "@/components/app-update-indicator";
 import { ClineLogo } from "@/components/cline-logo";
 import {
@@ -90,8 +91,10 @@ import {
 	isProviderSection,
 	PROVIDER_SECTION_LABELS,
 	PROVIDER_SECTIONS,
+	isSettingsSectionHidden,
 	readProviderSectionInUse,
 	SETTINGS_SECTIONS,
+	type ProviderSection,
 	type SettingsSection,
 } from "@/components/views/settings/sections";
 import { useAccount } from "@/contexts/account-context";
@@ -182,14 +185,6 @@ const SETTINGS_SECTION_ICONS = {
 // The Customize section is the installed inventory, so its nav row reads
 // "Installed" (it sits under a "Customize" group header / next to the
 // Marketplace row, which supplies the context).
-function settingsSectionLabel(section: SettingsSection): string {
-	return (
-		CUSTOMIZATION_SECTION_LABELS[
-			section as keyof typeof CUSTOMIZATION_SECTION_LABELS
-		] ?? section
-	);
-}
-
 function SettingsSectionNavigation({
 	activeSection,
 	collapsed,
@@ -199,12 +194,24 @@ function SettingsSectionNavigation({
 	collapsed: boolean;
 	onSelect: (section: SettingsSection) => void;
 }) {
+	const { t } = useTranslation("settings");
+	const sectionLabel = (section: SettingsSection) => {
+		const fallback =
+			CUSTOMIZATION_SECTION_LABELS[
+				section as keyof typeof CUSTOMIZATION_SECTION_LABELS
+			] ?? section;
+		return t(`nav.${section}`, { defaultValue: fallback });
+	};
+	const providerLabel = (section: ProviderSection) =>
+		t(`nav.provider.${section}`, {
+			defaultValue: PROVIDER_SECTION_LABELS[section],
+		});
 	// Voice input only works with a connected model provider, so its section
 	// stays disabled until one is set up (null = catalog still loading).
 	const hasConnectedProvider = useHasConnectedProvider();
 	const renderSectionButton = (section: SettingsSection) => {
 		const Icon = SETTINGS_SECTION_ICONS[section];
-		const label = settingsSectionLabel(section);
+		const label = sectionLabel(section);
 		const disabled = section === "Voice" && hasConnectedProvider === false;
 		const button = (
 			<Button
@@ -237,7 +244,9 @@ function SettingsSectionNavigation({
 			<span
 				className={cn("block", collapsed && "flex w-full justify-start")}
 				key={section}
-				title="Configure a model provider to set up voice input"
+				title={t("nav.voiceNeedsProvider", {
+					defaultValue: "Configure a model provider to set up voice input",
+				})}
 			>
 				{button}
 			</span>
@@ -249,24 +258,28 @@ function SettingsSectionNavigation({
 		return (
 			<Fragment key="providers">
 				<Button
-					aria-label="Provider"
+					aria-label={t("nav.providerGroup", { defaultValue: "Provider" })}
 					className={cn(
 						"min-w-0 justify-start",
 						open && "bg-surface-hover-lighter text-sidebar-foreground",
 					)}
 					onClick={() => onSelect(readProviderSectionInUse())}
-					title="Provider"
+					title={t("nav.providerGroup", { defaultValue: "Provider" })}
 					type="button"
 					variant="sidebarItem"
 				>
 					<Plug className="size-4 shrink-0" />
-					<span className="truncate">Provider</span>
+					<span className="truncate">
+						{t("nav.providerGroup", { defaultValue: "Provider" })}
+					</span>
 				</Button>
 				{open
-					? PROVIDER_SECTIONS.map((section) => (
+					? PROVIDER_SECTIONS.filter(
+							(section) => !isSettingsSectionHidden(section),
+						).map((section) => (
 							<Button
 								aria-current={activeSection === section ? "page" : undefined}
-								aria-label={PROVIDER_SECTION_LABELS[section]}
+								aria-label={providerLabel(section)}
 								className={cn(
 									"min-w-0 justify-start pl-8!",
 									activeSection === section &&
@@ -274,12 +287,12 @@ function SettingsSectionNavigation({
 								)}
 								key={section}
 								onClick={() => onSelect(section)}
-								title={PROVIDER_SECTION_LABELS[section]}
+								title={providerLabel(section)}
 								type="button"
 								variant="sidebarItem"
 							>
 								<span className="truncate">
-									{PROVIDER_SECTION_LABELS[section]}
+									{providerLabel(section)}
 								</span>
 							</Button>
 						))
@@ -290,7 +303,7 @@ function SettingsSectionNavigation({
 
 	return (
 		<nav
-			aria-label="Settings sections"
+			aria-label={t("settingsSections", { defaultValue: "Settings sections" })}
 			className={cn(
 				"flex h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden",
 				collapsed ? "w-full items-start" : "w-full",
@@ -298,7 +311,7 @@ function SettingsSectionNavigation({
 		>
 			{!collapsed ? (
 				<p className="px-2 pb-2 text-sm font-medium text-muted-foreground">
-					Settings
+					{t("title", { defaultValue: "Settings" })}
 				</p>
 			) : null}
 			{/* Schedules and Customize already have dedicated rows at the top of
@@ -355,6 +368,8 @@ export function AgentSidebar({
 	activeSessionId?: string | null;
 	sessionHistory: UseSessionHistoryResult;
 }) {
+	const { t } = useTranslation("sessions");
+	const { t: tSettings } = useTranslation("settings");
 	const keybindings = useKeybindings();
 	const searchKey = keybindings["command-bar"].key;
 	const searchHint = searchKey ? formatAccelerator(searchKey) : null;
@@ -363,9 +378,11 @@ export function AgentSidebar({
 	const { user, activeOrganization } = useAccount();
 	const { displayName, email } = user || {};
 	const username = displayName?.split(" ")?.[0] || email?.split("@")?.[0];
-	const accountName = username?.trim() || "Cline Desktop";
+	const accountName =
+		username?.trim() ||
+		t("clineDesktop", { defaultValue: "Cline Desktop" });
 	const accountScope = user
-		? (activeOrganization?.name ?? "Personal")
+		? (activeOrganization?.name ?? t("personal", { defaultValue: "Personal" }))
 		: undefined;
 	const accountInitial = accountName.charAt(0).toUpperCase();
 	const {
@@ -689,7 +706,7 @@ export function AgentSidebar({
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
 				<Button
-					aria-label="Filter sessions"
+					aria-label={t("filterSessions", { defaultValue: "Filter sessions" })}
 					className="m-0! inline-flex size-8 items-center justify-center rounded-md p-0! text-muted-foreground hover:bg-surface-hover hover:text-sidebar-foreground"
 					variant="ghost"
 					size="icon"
@@ -698,7 +715,9 @@ export function AgentSidebar({
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-36">
-				<DropdownMenuLabel>Status</DropdownMenuLabel>
+				<DropdownMenuLabel>
+					{t("filterStatus", { defaultValue: "Status" })}
+				</DropdownMenuLabel>
 				<DropdownMenuRadioGroup
 					onValueChange={(value) => {
 						setFilter(value as FilterOption);
@@ -710,14 +729,18 @@ export function AgentSidebar({
 				>
 					{filterOptions.map((opt) => (
 						<DropdownMenuRadioItem key={opt} value={opt}>
-							{opt}
+							{opt === "All"
+								? t("filterAll", { defaultValue: "All" })
+								: t("filterRunning", { defaultValue: "Running" })}
 						</DropdownMenuRadioItem>
 					))}
 				</DropdownMenuRadioGroup>
 				{sourceOptions.length > 0 ? (
 					<>
 						<DropdownMenuSeparator />
-						<DropdownMenuLabel>Source</DropdownMenuLabel>
+						<DropdownMenuLabel>
+							{t("filterSource", { defaultValue: "Source" })}
+						</DropdownMenuLabel>
 						<DropdownMenuRadioGroup
 							onValueChange={(value) => {
 								setSourceFilter(value);
@@ -728,7 +751,7 @@ export function AgentSidebar({
 							value={sourceFilter}
 						>
 							<DropdownMenuRadioItem value={ALL_SESSION_SOURCES}>
-								All sources
+								{t("filterAllSources", { defaultValue: "All sources" })}
 							</DropdownMenuRadioItem>
 							{sourceOptions.map((source) => (
 								<DropdownMenuRadioItem key={source} value={source}>
@@ -746,7 +769,10 @@ export function AgentSidebar({
 	// the click switches to, not the one currently active.
 	const sortToggle = (
 		<Button
-			aria-label={`Sort sessions: ${sortMode === "time" ? "Time" : "Project"}`}
+			aria-label={t("sortSessions", {
+				defaultValue: "Sort sessions: {{mode}}",
+				mode: sortMode === "time" ? "Time" : "Project",
+			})}
 			className="m-0! inline-flex size-8 items-center justify-center rounded-md p-0! text-muted-foreground hover:bg-surface-hover hover:text-sidebar-foreground"
 			onClick={() => {
 				const next = sortMode === "time" ? "project" : "time";
@@ -756,8 +782,12 @@ export function AgentSidebar({
 			size="icon"
 			title={
 				sortMode === "time"
-					? "Sorted by time — click to group by project"
-					: "Grouped by project — click to sort by time"
+					? t("sortByTimeHint", {
+							defaultValue: "Sorted by time — click to group by project",
+						})
+					: t("sortByProjectHint", {
+							defaultValue: "Grouped by project — click to sort by time",
+						})
 			}
 			variant="ghost"
 		>
@@ -843,11 +873,11 @@ export function AgentSidebar({
 			{isLoadingMore ? (
 				<>
 					<Loader2 className="size-3 animate-spin" />
-					Loading...
+					{t("loading", { defaultValue: "Loading..." })}
 				</>
 			) : (
 				<>
-					Show more
+					{t("showMore", { defaultValue: "Show more" })}
 					<ChevronDown className="size-3" />
 				</>
 			)}
@@ -866,24 +896,24 @@ export function AgentSidebar({
 					{!isCollapsed ? (
 						<>
 							<Button
-								aria-label="Previous page"
+								aria-label={t("previousPage", { defaultValue: "Previous page" })}
 								className="size-8 text-muted-foreground hover:bg-surface-hover hover:text-sidebar-foreground"
 								disabled={!canNavigateBack}
 								onClick={navigateBack}
 								size="icon"
-								title="Previous page"
+								title={t("previousPage", { defaultValue: "Previous page" })}
 								type="button"
 								variant="ghost"
 							>
 								<ArrowLeft className="size-4.5" />
 							</Button>
 							<Button
-								aria-label="Next page"
+								aria-label={t("nextPage", { defaultValue: "Next page" })}
 								className="size-8 text-muted-foreground hover:bg-surface-hover hover:text-sidebar-foreground"
 								disabled={!canNavigateForward}
 								onClick={navigateForward}
 								size="icon"
-								title="Next page"
+								title={t("nextPage", { defaultValue: "Next page" })}
 								type="button"
 								variant="ghost"
 							>
@@ -911,13 +941,13 @@ export function AgentSidebar({
 						>
 							<HoverCardTrigger asChild>
 								<button
-									aria-label="Cline home"
+									aria-label={t("clineHome", { defaultValue: "Cline home" })}
 									className={cn(
 										"flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
 										isCollapsed && "size-9",
 									)}
 									onClick={openHome}
-									title="Home"
+									title={t("home", { defaultValue: "Home" })}
 									type="button"
 								>
 									<ClineLogo className="size-5" />
@@ -938,7 +968,14 @@ export function AgentSidebar({
 									{productNameForVersion(appVersion)}
 								</p>
 								<p className="mt-0.5 text-xs text-muted-foreground">
-									{appVersion ? `Version ${appVersion}` : "Version unavailable"}
+									{appVersion
+										? t("version", {
+												version: appVersion,
+												defaultValue: "Version {{version}}",
+											})
+										: t("versionUnavailable", {
+												defaultValue: "Version unavailable",
+											})}
 								</p>
 								<div className="mt-3 border-border border-t pt-3">
 									<div className="flex items-center gap-2 text-xs">
@@ -952,12 +989,15 @@ export function AgentSidebar({
 											)}
 										/>
 										<span className="font-medium">
-											Cline Hub @{hubPort(hubStatus?.url ?? null) ?? "unknown"}
+											Solis Hub @{hubPort(hubStatus?.url ?? null) ?? "unknown"}
 										</span>
 									</div>
 									{hubStatus && !hubStatus.connected && (
 										<p className="mt-1 text-[11px] text-destructive">
-											{hubStatus.error ?? "Cline Hub is not connected."}
+											{hubStatus.error ??
+												t("hubNotConnected", {
+													defaultValue: "Solis Hub is not connected.",
+												})}
 										</p>
 									)}
 								</div>
@@ -977,13 +1017,20 @@ export function AgentSidebar({
 					{!isCollapsed ? (
 						<div className="flex items-center gap-1">
 							<Button
-								aria-label="Search sessions"
+								aria-label={t("searchSessions", {
+									defaultValue: "Search sessions",
+								})}
 								className="size-8 shrink-0 justify-center px-0"
 								onClick={onOpenSearch}
 								title={
 									searchHint
-										? `Search sessions (${searchHint})`
-										: "Search sessions"
+										? t("searchSessionsShortcut", {
+												defaultValue: "Search sessions ({{shortcut}})",
+												shortcut: searchHint,
+											})
+										: t("searchSessions", {
+												defaultValue: "Search sessions",
+											})
 								}
 								type="button"
 								variant="sidebarItem"
@@ -996,51 +1043,63 @@ export function AgentSidebar({
 
 				{!isCollapsed ? (
 					<nav
-						aria-label="Sidebar actions"
+						aria-label={t("sidebarActions", {
+							defaultValue: "Sidebar actions",
+						})}
 						className="mt-1 flex shrink-0 flex-col gap-0.5 px-2"
 					>
 						<Button
 							aria-current={newTaskActive ? "page" : undefined}
-							aria-label="New"
+							aria-label={t("newSession", { defaultValue: "New" })}
 							className={cn(
 								newTaskActive && "bg-surface-hover text-sidebar-foreground",
 							)}
 							onClick={openHome}
-							title="Start a new session"
+							title={t("startNewSession", {
+								defaultValue: "Start a new session",
+							})}
 							type="button"
 							variant="sidebarItem"
 						>
 							<Plus className="size-4 shrink-0" />
-							<span className="truncate">Session</span>
+							<span className="truncate">
+								{t("session", { defaultValue: "Session" })}
+							</span>
 						</Button>
 						<Button
-							aria-label="Schedule"
+							aria-label={t("schedule", { defaultValue: "Schedule" })}
 							className={cn(
 								view === "settings" &&
 									settingsSection === "Schedules" &&
 									"bg-surface-hover text-sidebar-foreground",
 							)}
 							onClick={() => openSettingsSection("Schedules")}
-							title="Schedules"
+							title={t("schedules", { defaultValue: "Schedules" })}
 							type="button"
 							variant="sidebarItem"
 						>
 							<Clock3 className="size-4 shrink-0" />
-							<span className="truncate">Schedule</span>
+							<span className="truncate">
+								{t("schedule", { defaultValue: "Schedule" })}
+							</span>
 						</Button>
 						<Button
-							aria-label="Customize"
+							aria-label={t("customize", { defaultValue: "Customize" })}
 							className={cn(
 								customizeSectionOpen &&
 									"bg-surface-hover-lighter text-sidebar-foreground",
 							)}
 							onClick={() => openSettingsSection("Customize")}
-							title="Customize Cline with plugins, rules, and more"
+							title={t("customizeHint", {
+								defaultValue: "Customize Cline with plugins, rules, and more",
+							})}
 							type="button"
 							variant="sidebarItem"
 						>
 							<Blocks className="size-4 shrink-0" />
-							<span className="truncate">Customize</span>
+							<span className="truncate">
+								{t("customize", { defaultValue: "Customize" })}
+							</span>
 						</Button>
 						{customizeSectionOpen
 							? CUSTOMIZATION_SECTIONS.map((section) => (
@@ -1048,7 +1107,10 @@ export function AgentSidebar({
 										aria-current={
 											settingsSection === section ? "page" : undefined
 										}
-										aria-label={settingsSectionLabel(section)}
+										aria-label={tSettings(`nav.${section}`, {
+											defaultValue:
+												CUSTOMIZATION_SECTION_LABELS[section],
+										})}
 										className={cn(
 											"pl-8!",
 											settingsSection === section &&
@@ -1056,12 +1118,18 @@ export function AgentSidebar({
 										)}
 										key={section}
 										onClick={() => openSettingsSection(section)}
-										title={settingsSectionLabel(section)}
+										title={tSettings(`nav.${section}`, {
+											defaultValue:
+												CUSTOMIZATION_SECTION_LABELS[section],
+										})}
 										type="button"
 										variant="sidebarItem"
 									>
 										<span className="truncate">
-											{settingsSectionLabel(section)}
+											{tSettings(`nav.${section}`, {
+												defaultValue:
+													CUSTOMIZATION_SECTION_LABELS[section],
+											})}
 										</span>
 									</Button>
 								))
@@ -1080,10 +1148,12 @@ export function AgentSidebar({
 							/>
 						) : null}
 						<Button
-							aria-label="Expand sidebar"
+							aria-label={t("expandSidebar", {
+								defaultValue: "Expand sidebar",
+							})}
 							className="mt-auto size-9 justify-center px-0"
 							onClick={() => setOpen(true)}
-							title="Expand sidebar"
+							title={t("expandSidebar", { defaultValue: "Expand sidebar" })}
 							type="button"
 							variant="sidebar"
 						>
@@ -1110,7 +1180,9 @@ export function AgentSidebar({
 									onClick={openSessions}
 									type="button"
 								>
-									{sortMode === "time" ? "Sessions" : "Projects"}
+									{sortMode === "time"
+										? t("sessions", { defaultValue: "Sessions" })
+										: t("projects", { defaultValue: "Projects" })}
 								</button>
 								<div className="flex shrink-0 items-center gap-0.5">
 									{sortToggle}
@@ -1144,7 +1216,9 @@ export function AgentSidebar({
 									    "No sessions found" would read as lost history. */}
 									{!hasLoadedHistory && threads.length === 0 ? (
 										<div className="p-4 text-sm text-muted-foreground">
-											Loading session history...
+											{t("loadingSessionHistory", {
+												defaultValue: "Loading session history...",
+											})}
 										</div>
 									) : (
 										<>
@@ -1155,7 +1229,7 @@ export function AgentSidebar({
 															<CategorySection
 																collapsed={collapsedSections.has("pinned")}
 																count={pinnedThreads.length}
-																label="Pinned"
+																label={t("pinned", { defaultValue: "Pinned" })}
 																onToggle={() => toggleSection("pinned")}
 															>
 																{pinnedThreads.map((thread) =>
@@ -1167,7 +1241,7 @@ export function AgentSidebar({
 															<CategorySection
 																collapsed={collapsedSections.has("scheduled")}
 																count={scheduledRows.length}
-																label="Scheduled"
+																label={t("scheduled", { defaultValue: "Scheduled" })}
 																onToggle={() => toggleSection("scheduled")}
 															>
 																{scheduledRows
@@ -1197,7 +1271,7 @@ export function AgentSidebar({
 															<CategorySection
 																collapsed={collapsedSections.has("tasks")}
 																count={taskThreads.length}
-																label="Tasks"
+																label={t("tasks", { defaultValue: "Tasks" })}
 																onToggle={() => toggleSection("tasks")}
 															>
 																{taskThreads
@@ -1236,7 +1310,10 @@ export function AgentSidebar({
 																	variant="sidebarText"
 																>
 																	<span className="min-w-0 truncate">
-																		Show more in {project.label}
+																		{t("showMoreIn", {
+																			project: project.label,
+																			defaultValue: "Show more in {{project}}",
+																		})}
 																	</span>
 																	<ChevronDown className="size-3" />
 																</Button>
@@ -1250,7 +1327,9 @@ export function AgentSidebar({
 												? filteredThreads.length === 0
 												: projectGroups.length === 0) && (
 												<div className="px-2 py-4 text-sm text-muted-foreground">
-													No sessions found in history.
+													{t("noSessionsInHistory", {
+														defaultValue: "No sessions found in history.",
+													})}
 												</div>
 											)}
 										</>
@@ -1297,7 +1376,9 @@ export function AgentSidebar({
 					{user && !isCollapsed ? (
 						<div className="flex min-w-0 items-center gap-2">
 							<button
-								aria-label="Account settings"
+								aria-label={t("accountSettings", {
+									defaultValue: "Account settings",
+								})}
 								className={cn(
 									"flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-2 text-left text-sidebar-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
 									view === "settings" &&
@@ -1323,7 +1404,7 @@ export function AgentSidebar({
 								</span>
 							</button>
 							<Button
-								aria-label="Settings"
+								aria-label={t("openSettings", { defaultValue: "Settings" })}
 								className={cn(
 									"size-9 shrink-0 justify-center px-0",
 									view === "settings" &&
@@ -1331,7 +1412,7 @@ export function AgentSidebar({
 										"bg-surface-hover text-sidebar-foreground",
 								)}
 								onClick={openSettings}
-								title="Settings"
+								title={t("openSettings", { defaultValue: "Settings" })}
 								type="button"
 								variant="sidebarItem"
 							>
@@ -1340,7 +1421,7 @@ export function AgentSidebar({
 						</div>
 					) : (
 						<Button
-							aria-label="Settings"
+							aria-label={t("openSettings", { defaultValue: "Settings" })}
 							className={cn(
 								"min-w-0 justify-start",
 								isCollapsed && "size-9 justify-center px-0",
@@ -1348,12 +1429,14 @@ export function AgentSidebar({
 									"bg-surface-hover text-sidebar-foreground",
 							)}
 							onClick={openSettings}
-							title="Settings"
+							title={t("openSettings", { defaultValue: "Settings" })}
 							type="button"
 							variant="sidebarItem"
 						>
 							<Settings className="size-4" />
-							{!isCollapsed ? "Settings" : null}
+							{!isCollapsed
+								? t("openSettings", { defaultValue: "Settings" })
+								: null}
 						</Button>
 					)}
 				</div>
@@ -1368,20 +1451,38 @@ export function AgentSidebar({
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete session?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{t("deleteSessionTitle", { defaultValue: "Delete session?" })}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{deleteConfirmThread?.origin === "cloud"
-								? `This deletes "${normalizeTitle(deleteConfirmThread?.title ?? "this session")}" and its cloud workspace.`
-								: `This removes "${normalizeTitle(deleteConfirmThread?.title ?? "this session")}" from local history.`}
+								? t("deleteCloudSession", {
+										defaultValue:
+											'This deletes "{{title}}" and its cloud workspace.',
+										title: normalizeTitle(
+											deleteConfirmThread?.title ??
+												t("thisSession", { defaultValue: "this session" }),
+										),
+									})
+								: t("deleteLocalSession", {
+										defaultValue:
+											'This removes "{{title}}" from local history.',
+										title: normalizeTitle(
+											deleteConfirmThread?.title ??
+												t("thisSession", { defaultValue: "this session" }),
+										),
+									})}
 							{deleteConfirmThread?.origin !== "cloud" &&
 							isTaskWorktreePath(deleteConfirmThread?.workspacePath ?? "")
-								? ` ${TASK_WORKTREE_DELETE_WARNING}`
+								? ` ${t("worktreeDeleteWarning", {
+										defaultValue: TASK_WORKTREE_DELETE_WARNING,
+									})}`
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={pendingAction?.action === "delete"}>
-							Cancel
+							{t("cancel", { defaultValue: "Cancel" })}
 						</AlertDialogCancel>
 						<AlertDialogAction
 							className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -1398,10 +1499,10 @@ export function AgentSidebar({
 							{pendingAction?.action === "delete" ? (
 								<>
 									<Loader2 className="size-4 animate-spin" />
-									Deleting...
+									{t("deleting", { defaultValue: "Deleting..." })}
 								</>
 							) : (
-								"Delete"
+								t("delete", { defaultValue: "Delete" })
 							)}
 						</AlertDialogAction>
 					</AlertDialogFooter>
@@ -1500,6 +1601,7 @@ function ScheduleGroupRow({
 	onToggle: () => void;
 	children: ReactNode;
 }) {
+	const { t } = useTranslation("sessions");
 	const running = group.threads.some((thread) => thread.status === "running");
 	const statusDotClass = running ? "bg-green-500" : unread ? "bg-blue-500" : "";
 	const runCount = group.threads.length;
@@ -1507,6 +1609,7 @@ function ScheduleGroupRow({
 		<div className="min-w-0">
 			<button
 				aria-expanded={expanded}
+				aria-label={t("scheduled", { defaultValue: "Scheduled" })}
 				className={cn(
 					"grid h-8 w-full max-w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 overflow-hidden rounded-md px-2 text-left text-sm font-normal",
 					active && !expanded
@@ -1525,7 +1628,7 @@ function ScheduleGroupRow({
 						)}
 					/>
 					<Clock3
-						aria-label="Scheduled"
+						aria-label={t("scheduled", { defaultValue: "Scheduled" })}
 						className="size-3 shrink-0 text-muted-foreground"
 					/>
 					<span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-normal leading-tight">
@@ -1540,7 +1643,15 @@ function ScheduleGroupRow({
 						/>
 					) : null}
 					<span>
-						{runCount} {runCount === 1 ? "run" : "runs"}
+						{runCount === 1
+							? t("runCountOne", {
+									n: runCount,
+									defaultValue: "{{n}} run",
+								})
+							: t("runCount", {
+									n: runCount,
+									defaultValue: "{{n}} runs",
+								})}
 					</span>
 				</span>
 			</button>
@@ -1594,11 +1705,19 @@ function ThreadItem({
 	pendingAction: "rename" | "fork" | "delete" | null;
 	unread: boolean;
 }) {
+	const { t } = useTranslation("sessions");
 	const title = normalizeTitle(thread.title);
 	const rowText = label ?? title;
 	const overviewTitle = getSessionOverviewTitle(title);
 	const pending = pendingAction !== null;
-	const infoItems = getSessionOverviewItems(thread);
+	const infoItems = getSessionOverviewItems(thread).map(
+		([label, value, path]) =>
+			[
+				t(`overview.${label}`, { defaultValue: label }),
+				value,
+				path,
+			] as [string, string, string?],
+	);
 
 	if (editing) {
 		return (
@@ -1647,13 +1766,17 @@ function ThreadItem({
 								<>
 									{thread.origin === "cloud" ? (
 										<Cloud
-											aria-label="Cloud session"
+											aria-label={t("cloudSession", {
+												defaultValue: "Cloud session",
+											})}
 											className="size-3 shrink-0 text-muted-foreground"
 										/>
 									) : null}
 									{thread.isScheduled && !nested ? (
 										<Clock3
-											aria-label="Scheduled"
+											aria-label={t("scheduled", {
+												defaultValue: "Scheduled",
+											})}
 											className="size-3 shrink-0 text-muted-foreground"
 										/>
 									) : null}
@@ -1661,7 +1784,10 @@ function ThreadItem({
 							}
 							pinnedIndicator={
 								thread.pinned ? (
-									<Pin aria-label="Pinned" className="size-3 fill-current" />
+									<Pin
+										aria-label={t("pinned", { defaultValue: "Pinned" })}
+										className="size-3 fill-current"
+									/>
 								) : null
 							}
 							action={
@@ -1674,7 +1800,7 @@ function ThreadItem({
 										onDelete();
 									}}
 									size="icon"
-									title="Delete session"
+									title={t("deleteSession", { defaultValue: "Delete session" })}
 									type="button"
 									variant="ghost"
 								>
@@ -1815,13 +1941,16 @@ function SessionContextMenuContent({
 	onDelete: () => void;
 	pendingAction: "rename" | "fork" | "delete" | null;
 }) {
+	const { t } = useTranslation("sessions");
 	const pending = pendingAction !== null;
 	return (
 		<ContextMenuContent className="w-40">
 			{allowPin ? (
 				<ContextMenuItem disabled={pending} onSelect={onTogglePin}>
 					<Pin className={cn("size-4", pinned && "fill-current")} />
-					{pinned ? "Unpin" : "Pin"}
+					{pinned
+						? t("unpin", { defaultValue: "Unpin" })
+						: t("pin", { defaultValue: "Pin" })}
 				</ContextMenuItem>
 			) : null}
 			<ContextMenuItem disabled={pending} onSelect={onRename}>
@@ -1830,7 +1959,9 @@ function SessionContextMenuContent({
 				) : (
 					<Pencil className="size-4" />
 				)}
-				{pendingAction === "rename" ? "Renaming..." : "Rename"}
+				{pendingAction === "rename"
+					? t("renaming", { defaultValue: "Renaming..." })
+					: t("rename", { defaultValue: "Rename" })}
 			</ContextMenuItem>
 			{allowFork ? (
 				<ContextMenuItem disabled={pending} onSelect={onFork}>
@@ -1839,7 +1970,9 @@ function SessionContextMenuContent({
 					) : (
 						<GitFork className="size-4" />
 					)}
-					{pendingAction === "fork" ? "Forking..." : "Fork"}
+					{pendingAction === "fork"
+						? t("forking", { defaultValue: "Forking..." })
+						: t("fork", { defaultValue: "Fork" })}
 				</ContextMenuItem>
 			) : null}
 			<ContextMenuItem
@@ -1852,7 +1985,9 @@ function SessionContextMenuContent({
 				) : (
 					<Trash2 className="size-4" />
 				)}
-				{pendingAction === "delete" ? "Deleting..." : "Delete"}
+				{pendingAction === "delete"
+					? t("deleting", { defaultValue: "Deleting..." })
+					: t("delete", { defaultValue: "Delete" })}
 			</ContextMenuItem>
 		</ContextMenuContent>
 	);

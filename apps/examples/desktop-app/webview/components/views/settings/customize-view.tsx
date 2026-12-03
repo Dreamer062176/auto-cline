@@ -2,6 +2,7 @@
 
 import { Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fetchComposioStatus } from "@/lib/composio";
@@ -32,7 +33,6 @@ type CustomizeTab =
 	| "tools";
 
 const CUSTOMIZE_TABS: { id: CustomizeTab; label: string }[] = [
-	{ id: "integrations", label: "Connectors" },
 	{ id: "tools", label: "Tools" },
 	{ id: "plugins", label: "Plugins" },
 	{ id: "skills", label: "Skills" },
@@ -64,9 +64,8 @@ export function CustomizeView({
 	onOpenMarketplace?: (filter?: "connector") => void;
 	onOpenModelProviders?: () => void;
 }) {
-	// Connectors is always the first tab; when the account cannot use them
-	// the tab itself explains why and offers sign-in.
-	const [tab, setTab] = useState<CustomizeTab>("integrations");
+	const { t } = useTranslation("settings");
+	const [tab, setTab] = useState<CustomizeTab>("tools");
 	const [counts, setCounts] = useState<TabCounts>({});
 
 	const refreshCounts = useCallback(async () => {
@@ -133,12 +132,15 @@ export function CustomizeView({
 							variant="outline"
 						>
 							<Store className="size-4" />
-							Marketplace
+							{t("customize.marketplace", { defaultValue: "Marketplace" })}
 						</Button>
 					) : undefined
 				}
-				description="Extend what Cline can do and how it works. Explore the marketplace for more options."
-				title="Customize"
+				description={t("customize.description", {
+					defaultValue:
+						"Extend what Cline can do and how it works. Explore the marketplace for more options.",
+				})}
+				title={t("customize.title", { defaultValue: "Customize" })}
 			/>
 
 			<div className="mb-6 flex items-center gap-0 border-b border-border">
@@ -159,8 +161,12 @@ export function CustomizeView({
 							type="button"
 							variant="ghost"
 						>
-							{customizeTab.label}
-							{customizeTab.id === "integrations" ? <Badge>Beta</Badge> : null}
+							{t(`customize.tabs.${customizeTab.id}`, {
+								defaultValue: customizeTab.label,
+							})}
+							{customizeTab.id === "integrations" ? (
+								<Badge>{t("customize.beta", { defaultValue: "Beta" })}</Badge>
+							) : null}
 							{typeof count === "number" ? (
 								<span
 									className={cn(

@@ -9,9 +9,15 @@ import {
 	Plus,
 	Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { desktopClient } from "@/lib/desktop-client";
+import {
+	modelsUrlForBase,
+	previewProviderModels,
+} from "@/lib/provider-models-preview";
 import { cn } from "@/lib/utils";
 import { PageFrame, PageHeader } from "../page-layout";
 import { ModelIdInput } from "./model-id-input";
@@ -64,6 +70,7 @@ export function AddProviderContent({
 	onSave: (payload: AddProviderPayload) => Promise<void>;
 	existingProviderIds: string[];
 }) {
+	const { t } = useTranslation("settings");
 	const [form, setForm] = useState<NewProviderForm>({
 		providerId: "",
 		name: "",
@@ -80,6 +87,16 @@ export function AddProviderContent({
 	const [showAdvanced, setShowAdvanced] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [modelDiscovery, setModelDiscovery] = useState<
+		| { state: "idle" }
+		| { state: "loading" }
+		| { state: "ready"; count: number }
+		| { state: "empty" }
+		| { state: "error"; message: string }
+	>({ state: "idle" });
+	const [discoveredSource, setDiscoveredSource] = useState<string | null>(null);
+	const modelsEditedRef = useRef(false);
+	const discoveryRequestRef = useRef(0);
 
 	const normalizedProviderId = useMemo(
 		() => form.providerId.trim().toLowerCase().replace(/\s+/g, "-"),
@@ -97,7 +114,8 @@ export function AddProviderContent({
 		(hasManualModels || hasModelsSource) &&
 		!duplicateProviderId;
 
-	const updateModels = (nextModels: string[]) => {
+	const applyModels = (nextModels: string[], edited: boolean) => {
+		modelsEditedRef.current = edited;
 		setForm((prev) => {
 			return {
 				...prev,
@@ -108,6 +126,102 @@ export function AddProviderContent({
 			};
 		});
 	};
+
+	const updateModels = (nextModels: string[]) => {
+		applyModels(nextModels, true);
+	};
+
+	const headerKey = JSON.stringify(form.headers);
+	useEffect(() => {
+		const baseUrl = form.baseUrl.trim();
+		const sourceUrl = form.modelsSourceUrl.trim();
+		let endpoint = sourceUrl;
+		if (endpoint) {
+			try {
+				const parsed = new URL(endpoint);
+				if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+					throw new Error("Invalid protocol");
+				}
+			} catch {
+				discoveryRequestRef.current += 1;
+				setModelDiscovery({ state: "idle" });
+				setDiscoveredSource(null);
+				if (!modelsEditedRef.current) applyModels([], false);
+				return;
+			}
+		} else {
+			try {
+				endpoint = modelsUrlForBase(baseUrl);
+			} catch {
+				discoveryRequestRef.current += 1;
+				setModelDiscovery({ state: "idle" });
+				setDiscoveredSource(null);
+				if (!modelsEditedRef.current) applyModels([], false);
+				return;
+			}
+		}
+		const requestId = ++discoveryRequestRef.current;
+		const timer = window.setTimeout(() => {
+			const headers = JSON.parse(headerKey) as Record<string, string>;
+			setModelDiscovery({ state: "loading" });
+			const previewInput = {
+				baseUrl,
+				apiKey: form.apiKey.trim() || undefined,
+				modelsSourceUrl: sourceUrl || undefined,
+				headers,
+			};
+			void desktopClient
+				.invoke<{ models?: string[] }>("preview_provider_models", {
+					base_url: previewInput.baseUrl,
+					api_key: previewInput.apiKey,
+					models_source_url: previewInput.modelsSourceUrl,
+					headers: previewInput.headers,
+				})
+				.catch(async (commandError: unknown) => {
+					const message =
+						commandError instanceof Error
+							? commandError.message
+							: String(commandError);
+					if (!message.includes("unsupported desktop command")) {
+						throw commandError;
+					}
+					// A plain browser session talks to whatever backend is on the
+					// default port. When that backend predates this command, ask
+					// the provider directly.
+					const models = await previewProviderModels(previewInput);
+					return { models };
+				})
+				.then((result) => {
+					if (discoveryRequestRef.current !== requestId) return;
+					const models = (result.models ?? []).filter(
+						(model) => model.trim().length > 0,
+					);
+					if (!modelsEditedRef.current) applyModels(models, false);
+					setDiscoveredSource(endpoint);
+					setModelDiscovery(
+						models.length > 0
+							? { state: "ready", count: models.length }
+							: { state: "empty" },
+					);
+				})
+				.catch((discoveryError: unknown) => {
+					if (discoveryRequestRef.current !== requestId) return;
+					setDiscoveredSource(null);
+					if (!modelsEditedRef.current) applyModels([], false);
+					setModelDiscovery({
+						state: "error",
+						message:
+							discoveryError instanceof Error
+								? discoveryError.message
+								: String(discoveryError),
+					});
+				});
+		}, 700);
+		return () => {
+			discoveryRequestRef.current += 1;
+			window.clearTimeout(timer);
+		};
+	}, [form.apiKey, form.baseUrl, form.modelsSourceUrl, headerKey]);
 
 	const toggleCapability = (cap: Capability) => {
 		setForm((prev) => ({
@@ -170,7 +284,8 @@ export function AddProviderContent({
 						: undefined,
 				models: form.models,
 				defaultModelId: form.defaultModel || form.models[0],
-				modelsSourceUrl: form.modelsSourceUrl.trim() || undefined,
+				modelsSourceUrl:
+					form.modelsSourceUrl.trim() || discoveredSource || undefined,
 				capabilities:
 					form.capabilities.length > 0 ? form.capabilities : undefined,
 			});
@@ -187,12 +302,14 @@ export function AddProviderContent({
 		<div className="flex flex-col gap-6">
 			<div className="rounded-lg border border-border p-5">
 				<h3 className="mb-4 text-sm font-semibold text-foreground">
-					OpenAI-Compatible Provider
+					{t("openaiCompatibleProvider", {
+						defaultValue: "OpenAI-Compatible Provider",
+					})}
 				</h3>
 				<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
 					<div>
 						<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-							Provider ID
+							{t("providerId", { defaultValue: "Provider ID" })}
 						</Label>
 						<input
 							type="text"
@@ -204,17 +321,21 @@ export function AddProviderContent({
 							className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
 						/>
 						<p className="mt-1.5 text-xs text-muted-foreground">
-							Lowercase ID used in provider registry.
+							{t("providerIdHint", {
+								defaultValue: "Lowercase ID used in provider registry.",
+							})}
 						</p>
 						{duplicateProviderId ? (
 							<p className="mt-1 text-xs text-destructive">
-								This provider ID already exists.
+								{t("providerIdExists", {
+									defaultValue: "This provider ID already exists.",
+								})}
 							</p>
 						) : null}
 					</div>
 					<div>
 						<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-							Provider Name
+							{t("providerName", { defaultValue: "Provider Name" })}
 						</Label>
 						<input
 							type="text"
@@ -222,7 +343,9 @@ export function AddProviderContent({
 							onChange={(e) =>
 								setForm((prev) => ({ ...prev, name: e.target.value }))
 							}
-							placeholder="My Provider"
+							placeholder={t("providerNamePlaceholder", {
+								defaultValue: "My Provider",
+							})}
 							className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
 						/>
 					</div>
@@ -231,7 +354,7 @@ export function AddProviderContent({
 
 			<div className="rounded-lg border border-border p-5">
 				<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-					Base URL
+					{t("baseUrl", { defaultValue: "Base URL" })}
 				</Label>
 				<input
 					type="url"
@@ -246,40 +369,90 @@ export function AddProviderContent({
 
 			<div className="rounded-lg border border-border p-5">
 				<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-					Model Source URL (Optional)
+					{t("apiKeyOptional", { defaultValue: "API Key (Optional)" })}
 				</Label>
-				<input
-					type="url"
-					value={form.modelsSourceUrl}
-					onChange={(e) =>
-						setForm((prev) => ({
-							...prev,
-							modelsSourceUrl: e.target.value,
-						}))
-					}
-					placeholder="https://api.example.com/v1/models"
-					className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
-				/>
-				<p className="mt-1.5 text-xs text-muted-foreground">
-					Supported JSON: OpenAI `/models` shape with a `data` array, or a
-					direct model array.
-				</p>
+				<div className="relative">
+					<input
+						type={showApiKey ? "text" : "password"}
+						value={form.apiKey}
+						onChange={(e) =>
+							setForm((prev) => ({ ...prev, apiKey: e.target.value }))
+						}
+						placeholder="sk-..."
+						className="w-full rounded-lg border border-border bg-input px-3 py-2 pr-20 font-mono text-sm text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
+					/>
+					<div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+						<Button
+							onClick={() => setShowApiKey(!showApiKey)}
+							variant="ghost"
+							className="rounded-md p-1 transition-colors"
+							aria-label={
+								showApiKey
+									? t("hideApiKey", { defaultValue: "Hide API key" })
+									: t("showApiKey", { defaultValue: "Show API key" })
+							}
+						>
+							{showApiKey ? (
+								<EyeOff className="h-4 w-4" />
+							) : (
+								<Eye className="h-4 w-4" />
+							)}
+						</Button>
+						<Button
+							onClick={() => navigator.clipboard.writeText(form.apiKey)}
+							variant="ghost"
+							className="rounded-md p-1 transition-colors"
+							aria-label={t("copyApiKey", { defaultValue: "Copy API key" })}
+						>
+							<Copy className="h-4 w-4" />
+						</Button>
+					</div>
+				</div>
 			</div>
 
 			<div className="rounded-lg border border-border p-5">
 				<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-					Models
+					{t("models", { defaultValue: "Models" })}
 				</Label>
 				<ModelIdInput models={form.models} onChange={updateModels} />
-				<p className="mt-1.5 text-xs text-muted-foreground">
-					Add at least one model or set a Model Source URL.
+				<p
+					className={cn(
+						"mt-1.5 text-xs",
+						modelDiscovery.state === "error"
+							? "text-destructive"
+							: "text-muted-foreground",
+					)}
+				>
+					{modelDiscovery.state === "loading"
+						? t("fetchingProviderModels", {
+								defaultValue: "Fetching models...",
+							})
+						: modelDiscovery.state === "ready"
+							? t("fetchedProviderModels", {
+									count: modelDiscovery.count,
+									defaultValue: "Fetched {{count}} models",
+								})
+							: modelDiscovery.state === "empty"
+								? t("noModelsFromProvider", {
+										defaultValue:
+											"This URL did not return any models. You can add them manually.",
+									})
+								: modelDiscovery.state === "error"
+									? t("fetchProviderModelsFailed", {
+											message: modelDiscovery.message,
+											defaultValue: "Couldn't fetch models: {{message}}",
+										})
+									: t("modelsHint", {
+											defaultValue:
+												"Models are fetched from the base URL and API key. You can also add them manually.",
+										})}
 				</p>
 			</div>
 
 			{form.models.length > 1 ? (
 				<div className="rounded-lg border border-border p-5">
 					<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-						Default Model
+						{t("defaultModel", { defaultValue: "Default Model" })}
 					</Label>
 					<select
 						value={form.defaultModel}
@@ -298,47 +471,8 @@ export function AddProviderContent({
 			) : null}
 
 			<div className="rounded-lg border border-border p-5">
-				<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-					API Key (Optional)
-				</Label>
-				<div className="relative">
-					<input
-						type={showApiKey ? "text" : "password"}
-						value={form.apiKey}
-						onChange={(e) =>
-							setForm((prev) => ({ ...prev, apiKey: e.target.value }))
-						}
-						placeholder="sk-..."
-						className="w-full rounded-lg border border-border bg-input px-3 py-2 pr-20 font-mono text-sm text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
-					/>
-					<div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-						<Button
-							onClick={() => setShowApiKey(!showApiKey)}
-							variant="ghost"
-							className="rounded-md p-1 transition-colors"
-							aria-label={showApiKey ? "Hide API key" : "Show API key"}
-						>
-							{showApiKey ? (
-								<EyeOff className="h-4 w-4" />
-							) : (
-								<Eye className="h-4 w-4" />
-							)}
-						</Button>
-						<Button
-							onClick={() => navigator.clipboard.writeText(form.apiKey)}
-							variant="ghost"
-							className="rounded-md p-1 transition-colors"
-							aria-label="Copy API key"
-						>
-							<Copy className="h-4 w-4" />
-						</Button>
-					</div>
-				</div>
-			</div>
-
-			<div className="rounded-lg border border-border p-5">
 				<Label className="mb-3 block text-xs font-medium text-muted-foreground">
-					Capabilities
+					{t("capabilities", { defaultValue: "Capabilities" })}
 				</Label>
 				<div className="flex flex-wrap gap-2">
 					{CAPABILITY_OPTIONS.map((cap) => (
@@ -352,7 +486,9 @@ export function AddProviderContent({
 									: "border-border bg-card text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground",
 							)}
 						>
-							{cap.replace(/-/g, " ")}
+							{t(`capability.${cap}`, {
+								defaultValue: cap.replace(/-/g, " "),
+							})}
 						</Button>
 					))}
 				</div>
@@ -364,7 +500,7 @@ export function AddProviderContent({
 					className="flex w-full items-center justify-between px-5 py-4 text-sm font-medium transition-colors text-foreground/40"
 					variant="ghost"
 				>
-					Advanced Settings
+					{t("advancedSettings", { defaultValue: "Advanced Settings" })}
 					<ChevronDown
 						className={cn(
 							"h-4 w-4 text-muted-foreground transition-transform",
@@ -377,7 +513,32 @@ export function AddProviderContent({
 					<div className="border-t border-border px-5 py-5 flex flex-col gap-5">
 						<div>
 							<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-								Timeout (ms)
+								{t("modelSourceUrl", {
+									defaultValue: "Model Source URL (Optional)",
+								})}
+							</Label>
+							<input
+								type="url"
+								value={form.modelsSourceUrl}
+								onChange={(e) =>
+									setForm((prev) => ({
+										...prev,
+										modelsSourceUrl: e.target.value,
+									}))
+								}
+								placeholder="https://api.example.com/v1/models"
+								className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
+							/>
+							<p className="mt-1.5 text-xs text-muted-foreground">
+								{t("modelSourceUrlHint", {
+									defaultValue:
+										"Leave blank to use the base URL plus /models. Supported JSON: OpenAI `/models` shape with a `data` array, or a direct model array.",
+								})}
+							</p>
+						</div>
+						<div>
+							<Label className="mb-2 block text-xs font-medium text-muted-foreground">
+								{t("timeoutMs", { defaultValue: "Timeout (ms)" })}
 							</Label>
 							<input
 								type="number"
@@ -395,7 +556,7 @@ export function AddProviderContent({
 
 						<div>
 							<Label className="mb-2 block text-xs font-medium text-muted-foreground">
-								Custom Headers
+								{t("customHeaders", { defaultValue: "Custom Headers" })}
 							</Label>
 							<div className="flex flex-col gap-2">
 								{Object.entries(form.headers).map(([key, value], idx) => (
@@ -406,20 +567,24 @@ export function AddProviderContent({
 											onChange={(e) =>
 												updateHeaderKey(key, e.target.value, idx)
 											}
-											placeholder="Header name"
+											placeholder={t("headerName", {
+												defaultValue: "Header name",
+											})}
 											className="flex-1 rounded-lg border border-border bg-input px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
 										/>
 										<input
 											type="text"
 											value={value}
 											onChange={(e) => updateHeaderValue(key, e.target.value)}
-											placeholder="Value"
+											placeholder={t("headerValue", { defaultValue: "Value" })}
 											className="flex-1 rounded-lg border border-border bg-input px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 outline-none focus:ring-1 focus:ring-ring"
 										/>
 										<Button
 											onClick={() => removeHeader(key)}
 											className="rounded-md p-2 text-muted-foreground hover:text-destructive transition-colors"
-											aria-label="Remove header"
+											aria-label={t("removeHeader", {
+												defaultValue: "Remove header",
+											})}
 										>
 											<Trash2 className="h-4 w-4" />
 										</Button>
@@ -430,7 +595,7 @@ export function AddProviderContent({
 									className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium hover:text-foreground transition-colors w-fit"
 								>
 									<Plus className="h-3 w-3" />
-									Add Header
+									{t("addHeader", { defaultValue: "Add Header" })}
 								</Button>
 							</div>
 						</div>
@@ -445,7 +610,7 @@ export function AddProviderContent({
 					onClick={onBack}
 					className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-surface-hover hover:text-foreground"
 				>
-					Cancel
+					{t("cancel", { defaultValue: "Cancel" })}
 				</Button>
 				<Button
 					onClick={() => void handleSave()}
@@ -457,7 +622,9 @@ export function AddProviderContent({
 							: "bg-muted cursor-not-allowed text-foreground",
 					)}
 				>
-					{saving ? "Saving..." : "Add Provider"}
+					{saving
+						? t("saving", { defaultValue: "Saving..." })
+						: t("addProvider", { defaultValue: "Add Provider" })}
 				</Button>
 			</div>
 		</div>
@@ -470,17 +637,22 @@ export function AddProviderContent({
 	return (
 		<PageFrame contentClassName="max-w-4xl">
 			<PageHeader
-				description="Add an OpenAI-compatible provider and choose its available models."
-				title="Add Provider"
+				description={t("addProviderDescription", {
+					defaultValue:
+						"Add an OpenAI-compatible provider and choose its available models.",
+				})}
+				title={t("addProvider", { defaultValue: "Add Provider" })}
 				actions={
 					<Button
 						onClick={onBack}
 						variant="secondary"
 						className="rounded-md p-1.5"
-						aria-label="Back to providers"
+						aria-label={t("backToProviders", {
+							defaultValue: "Back to providers",
+						})}
 					>
 						<ArrowLeft className="size-4" />
-						Providers
+						{t("providers", { defaultValue: "Providers" })}
 					</Button>
 				}
 			/>

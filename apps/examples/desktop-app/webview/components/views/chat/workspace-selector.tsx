@@ -10,6 +10,7 @@ import {
 	Search,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -61,6 +62,7 @@ export function WorkspaceSelector({
 	onCreateGitBranch?: (branchName: string) => Promise<boolean>;
 	disabled?: boolean;
 }) {
+	const { t } = useTranslation("chat");
 	const [open, setOpen] = useState(false);
 	const [search, setSearch] = useState("");
 	const [branches, setBranches] = useState<string[]>([]);
@@ -85,15 +87,15 @@ export function WorkspaceSelector({
 
 	const workspaceName = useMemo(() => {
 		if (isChatWorkspacePath(workspaceRoot)) {
-			return "Chat";
+			return t("chat", { defaultValue: "Chat" });
 		}
 		const trimmed = workspaceRoot.trim().replace(/[\\/]+$/, "");
 		if (!trimmed) {
-			return "Chat";
+			return t("chat", { defaultValue: "Chat" });
 		}
 		const parts = trimmed.split(/[\\/]/);
-		return parts[parts.length - 1] || "workspace";
-	}, [workspaceRoot]);
+		return parts[parts.length - 1] || t("workspace", { defaultValue: "workspace" });
+	}, [t, workspaceRoot]);
 	const normalizedWorkspaceRoot = useMemo(
 		() => normalizeWorkspacePath(workspaceRoot),
 		[workspaceRoot],
@@ -184,7 +186,10 @@ export function WorkspaceSelector({
 				setWorkspaceError(
 					pickError instanceof Error && pickError.message.trim()
 						? pickError.message
-						: "The folder picker could not be opened. Type a folder path instead.",
+						: t("folderPickerFailedShort", {
+								defaultValue:
+									"The folder picker could not be opened. Type a folder path instead.",
+							}),
 				);
 			} finally {
 				setPickingWorkspace(false);
@@ -305,7 +310,7 @@ export function WorkspaceSelector({
 				<>
 					<Button
 						variant="ghost"
-						aria-label="Close menu"
+						aria-label={t("closeMenu", { defaultValue: "Close menu" })}
 						className="fixed inset-0 z-40 cursor-default h-auto rounded-none opacity-0"
 						data-cursor="default"
 						onClick={() => {
@@ -326,7 +331,11 @@ export function WorkspaceSelector({
 								value={search}
 								onChange={(e) => setSearch(e.target.value)}
 								placeholder={
-									hasGit ? "Search workspaces & branches" : "Search workspaces"
+									hasGit
+										? t("searchWorkspacesAndBranches", {
+												defaultValue: "Search workspaces & branches",
+											})
+										: t("searchWorkspaces", { defaultValue: "Search workspaces" })
 								}
 								className="h-8 flex-1 border-0 bg-transparent px-0 py-0 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"
 							/>
@@ -334,14 +343,14 @@ export function WorkspaceSelector({
 
 						{loadingBranches ? (
 							<div className="px-3 py-4 text-xs text-muted-foreground">
-								Loading...
+								{t("loading", { defaultValue: "Loading..." })}
 							</div>
 						) : (
 							<>
 								{/* Workspaces section */}
 								<div className="p-1.5 border-b border-border">
 									<div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-										Workspaces
+										{t("workspaces", { defaultValue: "Workspaces" })}
 									</div>
 									{looksLikeFolderPath(search) && (
 										<Button
@@ -354,7 +363,10 @@ export function WorkspaceSelector({
 										>
 											<FolderCode className="size-3 shrink-0 text-muted-foreground" />
 											<span className="truncate text-xs text-foreground">
-												Open folder “{search.trim()}”
+												{t("openFolderNamed", {
+													path: search.trim(),
+													defaultValue: "Open folder “{{path}}”",
+												})}
 											</span>
 										</Button>
 									)}
@@ -365,8 +377,14 @@ export function WorkspaceSelector({
 										{filteredWorkspaces.length === 0 ? (
 											<div className="px-2 py-2 text-xs text-muted-foreground">
 												{looksLikeFolderPath(search)
-													? "Press the option above to open this folder"
-													: "No workspaces found — type a full folder path to add one"}
+													? t("pressOptionToOpen", {
+															defaultValue:
+																"Press the option above to open this folder",
+														})
+													: t("noWorkspacesFound", {
+															defaultValue:
+																"No workspaces found — type a full folder path to add one",
+														})}
 											</div>
 										) : (
 											filteredWorkspaces.map((wp) => {
@@ -413,8 +431,10 @@ export function WorkspaceSelector({
 										className="justify-start w-full mt-0.5 text-xs text-muted-foreground"
 									>
 										{pickingWorkspace
-											? "Opening folder picker..."
-											: "Open folder..."}
+											? t("openingFolderPicker", {
+													defaultValue: "Opening folder picker...",
+												})
+											: t("openFolder", { defaultValue: "Open folder..." })}
 									</Button>
 									{showWorkspacePathInput ? (
 										<div className="mt-1 flex items-center gap-1">
@@ -460,7 +480,7 @@ export function WorkspaceSelector({
 								{hasGit ? (
 									<div className="p-1.5">
 										<div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-											Branches
+											{t("branches", { defaultValue: "Branches" })}
 										</div>
 										<div
 											ref={branchListRef}
@@ -468,7 +488,9 @@ export function WorkspaceSelector({
 										>
 											{filteredBranches.length === 0 ? (
 												<div className="px-2 py-2 text-xs text-muted-foreground">
-													No branches found
+													{t("noBranchesFoundShort", {
+														defaultValue: "No branches found",
+													})}
 												</div>
 											) : (
 												filteredBranches.map((branch) => (
@@ -522,7 +544,9 @@ export function WorkspaceSelector({
 															setNewBranchName("");
 														}
 													}}
-													placeholder="Branch name"
+													placeholder={t("branchName", {
+														defaultValue: "Branch name",
+													})}
 													className="h-8 text-xs"
 												/>
 												<div className="flex items-center gap-2">
@@ -532,7 +556,7 @@ export function WorkspaceSelector({
 														size="sm"
 														className="flex-1 text-xs"
 													>
-														Create
+														{t("create", { defaultValue: "Create" })}
 													</Button>
 													<Button
 														variant="outline"
@@ -543,7 +567,10 @@ export function WorkspaceSelector({
 														}}
 														className="flex-1 text-xs text-muted-foreground"
 													>
-														Cancel
+														{t("cancel", {
+															ns: "sessions",
+															defaultValue: "Cancel",
+														})}
 													</Button>
 												</div>
 											</div>
@@ -555,7 +582,9 @@ export function WorkspaceSelector({
 												className="justify-start w-full text-xs text-muted-foreground"
 											>
 												<Plus className="size-3" />
-												Create and checkout new branch...
+												{t("createAndCheckoutBranch", {
+													defaultValue: "Create and checkout new branch...",
+												})}
 											</Button>
 										)}
 									</div>

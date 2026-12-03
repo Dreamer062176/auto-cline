@@ -1304,7 +1304,7 @@ describe("AgentSidebar session organization", () => {
 		).toBeNull();
 	});
 
-	it("groups Cline Account, Local, and BYOK under a Provider row", async () => {
+	it("groups Cline Account and BYOK under a Provider row", async () => {
 		const onSettingsSectionChange = vi.fn();
 		const renderSidebar = async (
 			section: "General" | "Local Models",
@@ -1337,7 +1337,7 @@ describe("AgentSidebar session organization", () => {
 		for (const [lastProvider, expected] of [
 			["", "Account"],
 			["cline-pass", "Account"],
-			["ollama", "Local Models"],
+			["ollama", "Providers"],
 			["anthropic", "Providers"],
 		] as const) {
 			window.localStorage.setItem(
@@ -1349,9 +1349,7 @@ describe("AgentSidebar session organization", () => {
 		}
 
 		const openNav = await renderSidebar("Local Models");
-		expect(buttonWithText("Local", openNav).getAttribute("aria-current")).toBe(
-			"page",
-		);
+		expect(openNav.querySelector('[aria-label="Local"]')).toBeNull();
 		expect(buttonWithText("Provider", openNav).className.split(" ")).toContain(
 			"bg-surface-hover-lighter",
 		);

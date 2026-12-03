@@ -2,6 +2,7 @@
 
 import { Check, Copy, ExternalLink, GitBranch, Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { desktopClient } from "@/lib/desktop-client";
@@ -68,6 +69,7 @@ export function ChangesPanel({
 	onOpenGit,
 	onClose,
 }: ChangesPanelProps) {
+	const { t } = useTranslation("chat");
 	const [contents, setContents] = useState<Map<string, ContentsState>>(
 		() => new Map(),
 	);
@@ -185,7 +187,7 @@ export function ChangesPanel({
 			>
 				<div className="shrink-0 border-b border-border/70 p-2">
 					<div
-						aria-label="Change scope"
+						aria-label={t("changeScope", { defaultValue: "Change scope" })}
 						className="flex h-7 items-center rounded-md bg-secondary p-0.5 text-[11px]"
 						role="tablist"
 					>
@@ -250,7 +252,7 @@ export function ChangesPanel({
 					type="button"
 				>
 					<GitBranch className="size-3" />
-					All uncommitted changes
+					{t("allUncommitted", { defaultValue: "All uncommitted changes" })}
 				</button>
 			</div>
 			<div className="flex min-w-0 flex-1 flex-col">
@@ -272,13 +274,13 @@ export function ChangesPanel({
 							</span>
 							<span className="ml-auto flex shrink-0 items-center gap-0.5">
 								<Button
-									aria-label="Copy file path"
+									aria-label={t("copyFilePath", { defaultValue: "Copy file path" })}
 									className="text-muted-foreground"
 									onClick={() =>
 										void handleCopyPath(absolutePath(selected.path))
 									}
 									size="icon-sm"
-									title="Copy file path"
+									title={t("copyFilePath", { defaultValue: "Copy file path" })}
 									variant="ghost"
 								>
 									{copied ? (
@@ -289,13 +291,13 @@ export function ChangesPanel({
 								</Button>
 								{selected.status !== "D" ? (
 									<Button
-										aria-label="Open in editor"
+										aria-label={t("openInEditor", { defaultValue: "Open in editor" })}
 										className="text-muted-foreground"
 										onClick={() =>
 											void handleOpenInEditor(absolutePath(selected.path))
 										}
 										size="icon-sm"
-										title="Open in editor"
+										title={t("openInEditor", { defaultValue: "Open in editor" })}
 										variant="ghost"
 									>
 										<ExternalLink className="size-3" />
@@ -307,7 +309,7 @@ export function ChangesPanel({
 						<span className="ml-auto" />
 					)}
 					<Button
-						aria-label="Hide changes"
+						aria-label={t("hideChanges", { defaultValue: "Hide changes" })}
 						className="size-6 shrink-0 text-muted-foreground"
 						onClick={onClose}
 						size="icon-sm"
@@ -318,7 +320,11 @@ export function ChangesPanel({
 				</div>
 				<div className="min-h-0 flex-1 overflow-auto">
 					{!selected ? (
-						<Placeholder>Select a file to see its changes.</Placeholder>
+						<Placeholder>
+							{t("selectFileForChanges", {
+								defaultValue: "Select a file to see its changes.",
+							})}
+						</Placeholder>
 					) : selected.hunks ? (
 						<div className="flex flex-col gap-2">
 							{selected.hunks.map((hunk, index) => {
@@ -348,9 +354,17 @@ export function ChangesPanel({
 							{selectedContents.error}
 						</p>
 					) : selectedContents.binary ? (
-						<Placeholder>Binary file; no text diff to show.</Placeholder>
+						<Placeholder>
+							{t("binaryNoDiff", {
+								defaultValue: "Binary file; no text diff to show.",
+							})}
+						</Placeholder>
 					) : selectedContents.truncated ? (
-						<Placeholder>This file is too large to show inline.</Placeholder>
+						<Placeholder>
+							{t("fileTooLargeInline", {
+								defaultValue: "This file is too large to show inline.",
+							})}
+						</Placeholder>
 					) : (
 						<CodeDiff
 							newText={selectedContents.newText}

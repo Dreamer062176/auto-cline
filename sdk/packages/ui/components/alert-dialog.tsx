@@ -4,6 +4,7 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import type { ComponentProps, MouseEventHandler, ReactNode } from "react";
 import { Button, type ButtonTone } from "./button.js";
 import { useDialogFocus } from "./dialog-focus.js";
+import { useUiMessage } from "./ui-messages.js";
 
 export interface AlertDialogProps {
 	open: boolean;
@@ -41,7 +42,7 @@ export function AlertDialog({
 	description,
 	confirmLabel,
 	onConfirm,
-	cancelLabel = "Cancel",
+	cancelLabel,
 	onCancel,
 	confirmTone = "neutral",
 	confirmDisabled = false,
@@ -52,6 +53,8 @@ export function AlertDialog({
 	portalContainer,
 	children,
 }: AlertDialogProps) {
+	const defaultCancelLabel = useUiMessage("cancel", "Cancel");
+	const resolvedCancelLabel = cancelLabel ?? defaultCancelLabel;
 	const isConfirmDisabled = confirmDisabled || confirmLoading;
 	const focus = useDialogFocus({
 		open,
@@ -103,7 +106,7 @@ export function AlertDialog({
 								tone="neutral"
 								variant="secondary"
 							>
-								{cancelLabel}
+								{resolvedCancelLabel}
 							</Button>
 						</AlertDialogPrimitive.Cancel>
 						<AlertDialogPrimitive.Action asChild>

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { appendPreferredLanguage } from "./preferred-language";
 import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -823,7 +824,10 @@ async function resolveSystemPrompt(config: JsonRecord): Promise<string> {
 		config.cwd ?? config.workspaceRoot ?? config.workspace_root ?? "",
 	).trim();
 	if (!cwd) {
-		return String(config.systemPrompt ?? config.system_prompt ?? "").trim();
+		return appendPreferredLanguage(
+			String(config.systemPrompt ?? config.system_prompt ?? "").trim(),
+			config,
+		);
 	}
 	const providerId = String(config.provider ?? config.providerId ?? "").trim();
 	const mode = resolveDesktopSessionMode(config);
@@ -832,7 +836,8 @@ async function resolveSystemPrompt(config: JsonRecord): Promise<string> {
 		typeof config.rules === "string" && config.rules.trim().length > 0
 			? config.rules
 			: undefined;
-	return buildClineSystemPrompt({
+	return appendPreferredLanguage(
+		buildClineSystemPrompt({
 		ide: "Terminal Shell",
 		workspaceRoot: cwd,
 		workspaceName: basename(cwd),
@@ -849,7 +854,9 @@ async function resolveSystemPrompt(config: JsonRecord): Promise<string> {
 					? config.system_prompt
 					: undefined,
 		platform: process.platform || "unknown",
-	});
+		}),
+		config,
+	);
 }
 
 function resolveToolPolicies(

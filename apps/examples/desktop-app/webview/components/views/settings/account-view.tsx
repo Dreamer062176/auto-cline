@@ -5,8 +5,9 @@ import type {
 	ClineAccountOrganization,
 	ClineAccountOrganizationBalance,
 	ClineAccountOrganizationUsageTransaction,
-	ClineAccountPaymentTransaction,
+	ClineAccountOrganizationUsageTransactionsResult,
 	ClineAccountUsageTransaction,
+	ClineAccountUsageTransactionsResult,
 	ClineAccountUser,
 	UserCurrentPlan,
 } from "@cline/core";
@@ -23,7 +24,6 @@ import {
 	LogIn,
 	LogOut,
 	Plus,
-	Receipt,
 	RefreshCw,
 	ShieldCheck,
 	Sparkles,
@@ -31,6 +31,7 @@ import {
 	UserCircleIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAccount } from "@/contexts/account-context";
 import { useClineSignIn } from "@/hooks/use-cline-sign-in";
 import { useOAuthUserCode } from "@/hooks/use-oauth-user-code";
@@ -45,23 +46,17 @@ import { cn } from "@/lib/utils";
 import { PageFrame, PageHeader } from "../page-layout";
 import { InUseBadge } from "./in-use-badge";
 
-const DASHBOARD_URL = "https://app.cline.bot/dashboard";
-const USAGE_DASHBOARD_URL = "https://app.cline.bot/dashboard/usage";
-const USER_CREDITS_URL =
-	"https://app.cline.bot/dashboard/account?tab=credits&redirect=true";
-const ORGANIZATION_CREDITS_URL =
-	"https://app.cline.bot/dashboard/organization?tab=credits&redirect=true";
-const CREATE_ORGANIZATION_URL = "https://app.cline.bot/onboarding?step=1";
-const CREATE_ACCOUNT_URL = "https://app.cline.bot";
-const CLINE_PASS_URL =
-	"https://app.cline.bot/dashboard/subscription?personal=true";
+// Sign-in and organization switching are identity flows and stay; every
+// app.cline.bot billing / subscription / dashboard jump is removed in the
+// decoupled build (credits are provisioned by the auth-server admin).
 
-function normalizeAccountViewError(error: unknown): Error {
+function normalizeAccountViewError(
+	error: unknown,
+	outdatedSidecar: string,
+): Error {
 	const message = error instanceof Error ? error.message : String(error);
 	if (message.includes("unsupported desktop command: cline_account")) {
-		return new Error(
-			"The desktop sidecar is running an older build that does not support account commands. Restart the sidecar or reload the app, then try again.",
-		);
+		return new Error(outdatedSidecar);
 	}
 	return error instanceof Error ? error : new Error(message);
 }
@@ -121,14 +116,12 @@ async function fetchOrganizationBalance(
 	);
 }
 
-async function fetchUsageTransactions(): Promise<
-	ClineAccountUsageTransaction[]
-> {
-	return await desktopClient.invoke<ClineAccountUsageTransaction[]>(
+async function fetchUsageTransactions(): Promise<ClineAccountUsageTransactionsResult> {
+	return await desktopClient.invoke<ClineAccountUsageTransactionsResult>(
 		"cline_account",
 		{
 			action: "clineAccount",
-			operation: "fetchUsageTransactions",
+			operation: "fetchUsageTransactionsWithMeta",
 		},
 	);
 }
@@ -136,26 +129,14 @@ async function fetchUsageTransactions(): Promise<
 async function fetchOrganizationUsageTransactions(
 	organizationId: string,
 	memberId?: string,
-): Promise<ClineAccountOrganizationUsageTransaction[]> {
-	return await desktopClient.invoke<ClineAccountOrganizationUsageTransaction[]>(
+): Promise<ClineAccountOrganizationUsageTransactionsResult> {
+	return await desktopClient.invoke<ClineAccountOrganizationUsageTransactionsResult>(
 		"cline_account",
 		{
 			action: "clineAccount",
-			operation: "fetchOrganizationUsageTransactions",
+			operation: "fetchOrganizationUsageTransactionsWithMeta",
 			organizationId,
 			...(memberId?.trim() ? { memberId: memberId.trim() } : {}),
-		},
-	);
-}
-
-async function fetchPaymentTransactions(): Promise<
-	ClineAccountPaymentTransaction[]
-> {
-	return await desktopClient.invoke<ClineAccountPaymentTransaction[]>(
-		"cline_account",
-		{
-			action: "clineAccount",
-			operation: "fetchPaymentTransactions",
 		},
 	);
 }
@@ -193,6 +174,11 @@ async function switchActiveAccount(
 // ---------------------------------------------------------------------------
 
 export function AccountView() {
+	const { t } = useTranslation("settings");
+	const outdatedSidecarMessage = t("accountOutdatedSidecar", {
+		defaultValue:
+			"The desktop sidecar is running an older build that does not support account commands. Restart the sidecar or reload the app, then try again.",
+	});
 	const [activeTab, setActiveTab] = useState<"overview" | "usage" | "billing">(
 		"overview",
 	);
@@ -230,15 +216,11 @@ export function AccountView() {
 	const [usageLoading, setUsageLoading] = useState(false);
 	const [usageError, setUsageError] = useState<string | null>(null);
 	const [usageLoaded, setUsageLoaded] = useState(false);
+	// Server soft-failure flag: an empty-but-degraded list must render as
+	// "unavailable", not "no usage" (#10).
+	const [usageDegraded, setUsageDegraded] = useState(false);
 	const usageGenerationRef = useRef(0);
 
-	// Billing data
-	const [paymentTransactions, setPaymentTransactions] = useState<
-		ClineAccountPaymentTransaction[]
-	>([]);
-	const [billingLoading, setBillingLoading] = useState(false);
-	const [billingError, setBillingError] = useState<string | null>(null);
-	const [billingLoaded, setBillingLoaded] = useState(false);
 	const activeOrganization = organizations.find((org) => org.active) ?? null;
 
 	const resetAccountData = useCallback(() => {
@@ -250,10 +232,8 @@ export function AccountView() {
 		setClinePassModels(null);
 		setUsageTransactions([]);
 		setUsageLoaded(false);
+		setUsageDegraded(false);
 		setUsageError(null);
-		setPaymentTransactions([]);
-		setBillingLoaded(false);
-		setBillingError(null);
 	}, []);
 
 	// -- Overview fetch --
@@ -309,7 +289,10 @@ export function AccountView() {
 			setOrganizations(orgsData);
 		} catch (err) {
 			resetAccountData();
-			const message = normalizeAccountViewError(err).message;
+			const message = normalizeAccountViewError(
+				err,
+				outdatedSidecarMessage,
+			).message;
 			if (isAccountAuthError(message)) {
 				setSignedOut(true);
 			} else {
@@ -318,7 +301,7 @@ export function AccountView() {
 		} finally {
 			setOverviewLoading(false);
 		}
-	}, [resetAccountData]);
+	}, [outdatedSidecarMessage, resetAccountData]);
 
 	useEffect(() => {
 		void loadOverview();
@@ -361,7 +344,10 @@ export function AccountView() {
 			setOverviewError(null);
 			setSignedOut(true);
 		} catch (err) {
-			const message = normalizeAccountViewError(err).message;
+			const message = normalizeAccountViewError(
+				err,
+				outdatedSidecarMessage,
+			).message;
 			setOverviewError(message);
 		} finally {
 			invalidateProviderCatalogCache();
@@ -379,7 +365,10 @@ export function AccountView() {
 			await switchActiveAccount(organizationId);
 			await loadOverview();
 		} catch (err) {
-			const message = normalizeAccountViewError(err).message;
+			const message = normalizeAccountViewError(
+				err,
+				outdatedSidecarMessage,
+			).message;
 			setOverviewError(message);
 		} finally {
 			setSwitchTargetId(null);
@@ -408,24 +397,29 @@ export function AccountView() {
 				setActiveTab("overview");
 				return;
 			}
-			setUsageTransactions(data);
+			setUsageTransactions(data.items ?? []);
+			setUsageDegraded(data.degraded === true);
 			setUsageLoaded(true);
 		} catch (err) {
 			if (usageGenerationRef.current !== generation) return;
-			const message = normalizeAccountViewError(err).message;
+			const message = normalizeAccountViewError(
+				err,
+				outdatedSidecarMessage,
+			).message;
 			setUsageError(message);
 		} finally {
 			if (usageGenerationRef.current === generation) {
 				setUsageLoading(false);
 			}
 		}
-	}, [activeOrganization, resetAccountData]);
+	}, [activeOrganization, outdatedSidecarMessage, resetAccountData]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: we need to reset usage state when the organization changes
 	useEffect(() => {
 		usageGenerationRef.current += 1;
 		setUsageTransactions([]);
 		setUsageLoaded(false);
+		setUsageDegraded(false);
 		setUsageError(null);
 	}, [activeOrganization?.organizationId]);
 
@@ -434,34 +428,6 @@ export function AccountView() {
 			void loadUsage();
 		}
 	}, [activeTab, usageLoaded, loadUsage]);
-
-	// -- Billing fetch (lazy on tab switch) --
-	const loadBilling = useCallback(async () => {
-		setBillingLoading(true);
-		setBillingError(null);
-		try {
-			const data = await fetchPaymentTransactions();
-			if (isClineAccountNotAuthenticatedResult(data)) {
-				resetAccountData();
-				setSignedOut(true);
-				setActiveTab("overview");
-				return;
-			}
-			setPaymentTransactions(data);
-			setBillingLoaded(true);
-		} catch (err) {
-			const message = normalizeAccountViewError(err).message;
-			setBillingError(message);
-		} finally {
-			setBillingLoading(false);
-		}
-	}, [resetAccountData]);
-
-	useEffect(() => {
-		if (activeTab === "billing" && !billingLoaded) {
-			void loadBilling();
-		}
-	}, [activeTab, billingLoaded, loadBilling]);
 
 	// -- Formatters --
 
@@ -505,7 +471,7 @@ export function AccountView() {
 				className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
 			>
 				<RefreshCw className="h-4 w-4" />
-				Retry
+				{t("retry", { defaultValue: "Retry" })}
 			</button>
 		</div>
 	);
@@ -518,11 +484,13 @@ export function AccountView() {
 				</div>
 				<div>
 					<h3 className="text-lg font-semibold text-foreground">
-						Sign in to Cline
+						{t("signInToCline", { defaultValue: "Sign in to Solis" })}
 					</h3>
 					<p className="mt-2 text-sm text-muted-foreground">
-						Connect your Cline account to review credits, usage, billing, and
-						organization details.
+						{t("signInToClineDescription", {
+							defaultValue:
+								"Connect your Solis account to review credits, usage, and organization details.",
+						})}
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center justify-center gap-2">
@@ -540,21 +508,20 @@ export function AccountView() {
 						) : (
 							<LogIn className="h-4 w-4" />
 						)}
-						{signingIn ? "Signing in" : "Sign in"}
+						{signingIn
+							? t("signingIn", { defaultValue: "Signing in" })
+							: t("signIn", { defaultValue: "Sign in" })}
 					</button>
-					<button
-						type="button"
-						disabled={cancelling}
-						onClick={() =>
-							void (signingIn
-								? cancelSignIn()
-								: openExternalUrl(CREATE_ACCOUNT_URL))
-						}
-						className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
-					>
-						{signingIn ? "Cancel" : "Create account"}
-						{!signingIn && <ExternalLink className="h-4 w-4" />}
-					</button>
+					{signingIn ? (
+						<button
+							type="button"
+							disabled={cancelling}
+							onClick={() => void cancelSignIn()}
+							className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+						>
+							{t("cancel", { defaultValue: "Cancel" })}
+						</button>
+					) : null}
 				</div>
 				{signInError && (
 					<p role="alert" className="text-sm text-destructive">
@@ -563,7 +530,9 @@ export function AccountView() {
 				)}
 				{signingIn && deviceUserCode ? (
 					<p className="text-sm text-muted-foreground">
-						Confirm this code in your browser:{" "}
+						{t("confirmCodeInBrowser", {
+							defaultValue: "Confirm this code in your browser:",
+						})}{" "}
 						<span className="font-mono font-medium text-foreground">
 							{deviceUserCode}
 						</span>
@@ -612,10 +581,12 @@ export function AccountView() {
 				<Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
 			) : input.active ? (
 				<span className="rounded-full bg-primary/20 px-2 py-0.5 text-xs font-medium text-primary">
-					Active
+					{t("accountActive", { defaultValue: "Active" })}
 				</span>
 			) : (
-				<span className="text-xs text-muted-foreground">Switch</span>
+				<span className="text-xs text-muted-foreground">
+					{t("accountSwitch", { defaultValue: "Switch" })}
+				</span>
 			)}
 		</button>
 	);
@@ -626,10 +597,13 @@ export function AccountView() {
 				description={
 					user
 						? undefined
-						: "The latest models from Anthropic, OpenAI, Google, and more with one account. Pay as you go, or subscribe with ClinePass."
+						: t("accountSignedOut", {
+								defaultValue:
+									"Sign in with your Solis account to use models and view credits and usage.",
+							})
 				}
 				meta={<InUseBadge section="Account" />}
-				title="Cline Account"
+				title={t("accountTitle", { defaultValue: "Solis Account" })}
 				actions={
 					user ? (
 						<button
@@ -643,7 +617,9 @@ export function AccountView() {
 							) : (
 								<LogOut className="size-4" />
 							)}
-							{signingOut ? "Signing Out" : "Sign Out"}
+							{signingOut
+								? t("signingOut", { defaultValue: "Signing Out" })
+								: t("signOut", { defaultValue: "Sign Out" })}
 						</button>
 					) : undefined
 				}
@@ -668,7 +644,7 @@ export function AccountView() {
 									"cursor-not-allowed opacity-45 hover:text-muted-foreground",
 							)}
 						>
-							{tab}
+							{t(`accountTab.${tab}`, { defaultValue: tab })}
 							{activeTab === tab && (
 								<span className="absolute inset-x-0 -bottom-px h-0.5 bg-foreground" />
 							)}
@@ -701,77 +677,28 @@ export function AccountView() {
 											{user.email}
 										</p>
 										<p className="mt-2 text-xs text-muted-foreground">
-											Member since {formatDate(user.createdAt)}
+											{t("memberSince", {
+												defaultValue: "Member since {{date}}",
+												date: formatDate(user.createdAt),
+											})}
 										</p>
 									</div>
 									<div className="flex items-center gap-1">
 										{privacySettingsUrl && (
 											<button
 												type="button"
-												title="Privacy settings"
+												title={t("privacySettings", {
+													defaultValue: "Privacy settings",
+												})}
 												onClick={() => void openExternalUrl(privacySettingsUrl)}
 												className="rounded-md p-1.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
 											>
 												<ShieldCheck className="h-4 w-4" />
 											</button>
 										)}
-										<button
-											type="button"
-											title="Open dashboard"
-											onClick={() => void openExternalUrl(DASHBOARD_URL)}
-											className="rounded-md p-1.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-										>
-											<ExternalLink className="h-4 w-4" />
-										</button>
 									</div>
 								</div>
 							</div>
-
-							{clinePassModels ? (
-								<div className="rounded-lg border border-border p-5">
-									<div className="mb-4 flex items-center justify-between">
-										<div className="flex items-center gap-3">
-											<Sparkles className="h-5 w-5 text-primary" />
-											<h3 className="text-sm font-semibold text-foreground">
-												ClinePass
-											</h3>
-											<span className="rounded-full bg-primary/20 px-2 py-0.5 text-xs font-medium text-primary">
-												Active
-											</span>
-										</div>
-										<button
-											type="button"
-											onClick={() => void openExternalUrl(CLINE_PASS_URL)}
-											className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
-										>
-											Manage
-											<ExternalLink className="h-3.5 w-3.5" />
-										</button>
-									</div>
-									{clinePassModels.length > 0 ? (
-										<>
-											<p className="mb-2 text-xs font-medium text-muted-foreground">
-												Included models
-											</p>
-											<div className="flex flex-wrap gap-1.5">
-												{clinePassModels.map((model) => (
-													<span
-														className="rounded-md border border-border px-2 py-0.5 text-xs text-foreground"
-														key={model}
-													>
-														{model}
-													</span>
-												))}
-											</div>
-										</>
-									) : null}
-									<p className="mt-3 text-xs text-muted-foreground">
-										{activeOrganization
-											? "Organization accounts can't use ClinePass. Switch to your personal account below to use it."
-											: "Choose the ClinePass provider to use these. Other models use your credits."}
-									</p>
-								</div>
-							) : null}
 
 							{/* Balance Card */}
 							{displayedBalance !== null && (
@@ -781,34 +708,33 @@ export function AccountView() {
 											<CreditCard className="h-5 w-5 text-primary" />
 											<h3 className="text-sm font-semibold text-foreground">
 												{activeOrganization
-													? `${activeOrganization.name} Balance`
-													: "Credits Balance"}
+													? t("organizationBalance", {
+															defaultValue: "{{name}} Balance",
+															name: activeOrganization.name,
+														})
+													: t("creditsBalance", {
+															defaultValue: "Credits Balance",
+														})}
 											</h3>
 										</div>
-										<button
-											type="button"
-											onClick={() =>
-												void openExternalUrl(
-													activeOrganization
-														? ORGANIZATION_CREDITS_URL
-														: USER_CREDITS_URL,
-												)
-											}
-											className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
-										>
-											<Plus className="h-3.5 w-3.5" />
-											Credit
-										</button>
 									</div>
 									<div className="flex items-baseline gap-2">
 										<span className="text-3xl font-bold text-foreground">
 											${formatCreditBalance(displayedBalance)}
 										</span>
 									</div>
+									<p className="mt-2 text-xs text-muted-foreground">
+										{t("adminAllocatedCreditsNotice", {
+											defaultValue:
+												"Credits are allocated by your administrator. Contact your administrator to add credits.",
+										})}
+									</p>
 									{activeOrganization && balance && (
 										<p className="mt-2 text-xs text-muted-foreground">
-											Personal account: {formatCreditBalance(balance.balance)}{" "}
-											credits
+											{t("personalAccountCredits", {
+												defaultValue: "Personal account: {{amount}} credits",
+												amount: formatCreditBalance(balance.balance),
+											})}
 										</p>
 									)}
 								</div>
@@ -820,25 +746,17 @@ export function AccountView() {
 									<div className="flex items-center gap-3">
 										<Building className="h-5 w-5 text-muted-foreground" />
 										<h3 className="text-sm font-semibold text-foreground">
-											Organizations
+											{t("organizations", { defaultValue: "Organizations" })}
 										</h3>
 									</div>
-									<button
-										type="button"
-										onClick={() =>
-											void openExternalUrl(CREATE_ORGANIZATION_URL)
-										}
-										className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground "
-									>
-										<Plus className="h-3.5 w-3.5" />
-										Create
-									</button>
 								</div>
 								<div className="flex flex-col gap-2">
 									{renderAccountRow({
 										key: "personal",
-										name: "Personal",
-										subtitle: user.email ?? "Personal account",
+										name: t("personal", { defaultValue: "Personal" }),
+										subtitle:
+											user.email ??
+											t("personalAccount", { defaultValue: "Personal account" }),
 										icon: <User className="h-4 w-4" />,
 										active: !activeOrganization,
 										switching: switchTargetId === "",
@@ -867,22 +785,42 @@ export function AccountView() {
 				<div>
 					<p className="mb-6 text-sm text-muted-foreground">
 						{activeOrganization
-							? `Recent API usage and token consumption for ${activeOrganization.name}.`
-							: "Recent API usage and token consumption across all providers."}
+							? t("usageForOrganization", {
+									defaultValue:
+										"Recent API usage and token consumption for {{name}}.",
+									name: activeOrganization.name,
+								})
+							: t("usageAcrossProviders", {
+									defaultValue:
+										"Recent API usage and token consumption across all providers.",
+								})}
 					</p>
 					{usageLoading && renderLoading()}
 					{usageError && renderError(usageError, loadUsage)}
 					{!usageLoading && !usageError && usageLoaded && (
 						<div className="overflow-hidden rounded-lg border border-border">
 							<div className="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem] gap-4 border-b border-border bg-secondary/50 px-4 py-2.5 text-xs font-medium text-muted-foreground">
-								<span>Model</span>
-								<span className="text-right">Tokens</span>
-								<span className="text-right">Credits</span>
-								<span className="text-right">Time</span>
+								<span>{t("model", { defaultValue: "Model" })}</span>
+								<span className="text-right">
+									{t("tokens", { defaultValue: "Tokens" })}
+								</span>
+								<span className="text-right">
+									{t("credits", { defaultValue: "Credits" })}
+								</span>
+								<span className="text-right">
+									{t("time", { defaultValue: "Time" })}
+								</span>
 							</div>
 							{usageTransactions.length === 0 ? (
 								<p className="px-4 py-8 text-center text-sm text-muted-foreground">
-									No usage transactions yet.
+									{usageDegraded
+										? t("usageUnavailable", {
+												defaultValue:
+													"Usage data is temporarily unavailable. Please try again later.",
+											})
+										: t("noUsageTransactions", {
+											defaultValue: "No usage transactions yet.",
+										})}
 								</p>
 							) : (
 								<div className="divide-y divide-border">
@@ -913,16 +851,6 @@ export function AccountView() {
 									))}
 								</div>
 							)}
-							<div className="flex justify-center border-t border-border px-4 py-3">
-								<button
-									type="button"
-									onClick={() => void openExternalUrl(USAGE_DASHBOARD_URL)}
-									className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-								>
-									See More
-									<ExternalLink className="h-3.5 w-3.5" />
-								</button>
-							</div>
 						</div>
 					)}
 				</div>
@@ -932,47 +860,19 @@ export function AccountView() {
 			{activeTab === "billing" && (
 				<div>
 					<p className="mb-6 text-sm text-muted-foreground">
-						Payment history and credit purchases.
+						{t("paymentHistory", {
+							defaultValue: "Payment history and credit purchases.",
+						})}
 					</p>
-					{billingLoading && renderLoading()}
-					{billingError && renderError(billingError, loadBilling)}
-					{!billingLoading &&
-						!billingError &&
-						billingLoaded &&
-						(paymentTransactions.length === 0 ? (
-							<p className="py-8 text-center text-sm text-muted-foreground">
-								No payment transactions yet.
-							</p>
-						) : (
-							<div className="rounded-lg border border-border overflow-hidden">
-								<div className="grid grid-cols-[1fr_auto_auto] gap-4 border-b border-border bg-secondary/50 px-4 py-2.5 text-xs font-medium text-muted-foreground">
-									<span>Date</span>
-									<span className="text-right">Amount</span>
-									<span className="text-right">Credits</span>
-								</div>
-								<div className="divide-y divide-border">
-									{paymentTransactions.map((tx) => (
-										<div
-											key={`${tx.paidAt}-${tx.amountCents}-${tx.credits}`}
-											className="grid grid-cols-[1fr_auto_auto] gap-4 px-4 py-3 text-sm hover:bg-surface-hover"
-										>
-											<div className="flex items-center gap-3">
-												<Receipt className="h-4 w-4 text-muted-foreground" />
-												<span className="text-foreground">
-													{formatDate(tx.paidAt)}
-												</span>
-											</div>
-											<div className="text-right text-foreground font-medium">
-												${(tx.amountCents / 100).toFixed(2)}
-											</div>
-											<div className="text-right text-primary font-medium">
-												+{formatCreditBalance(tx.credits)}
-											</div>
-										</div>
-									))}
-								</div>
-							</div>
-						))}
+					{/* Checklist #13: the auth-server payments endpoint is an empty stub
+						and credits are provisioned by the admin, so the transaction list
+						is not rendered — the tab keeps only a static notice. */}
+					<p className="py-8 text-center text-sm text-muted-foreground">
+						{t("paymentsManagedByAdmin", {
+							defaultValue:
+								"Credits are managed by your administrator; no personal payment records.",
+						})}
+					</p>
 				</div>
 			)}
 		</PageFrame>

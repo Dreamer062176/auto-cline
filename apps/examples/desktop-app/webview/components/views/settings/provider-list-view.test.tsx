@@ -208,6 +208,11 @@ describe("ProviderListContent", () => {
 			(heading) => heading.textContent,
 		);
 		expect(headings).toEqual(["Configured", "Popular", "All providers"]);
+		expect(
+			Array.from(container.querySelectorAll("h2 button")).map((button) =>
+				button.getAttribute("aria-expanded"),
+			),
+		).toEqual(["false", "false", "false"]);
 		// No per-provider enable toggles anymore.
 		expect(container.querySelector('[role="switch"]')).toBeNull();
 		expect(container.textContent).toContain("1 configured");

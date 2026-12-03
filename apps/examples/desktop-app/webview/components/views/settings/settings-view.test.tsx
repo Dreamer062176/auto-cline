@@ -7,6 +7,11 @@ import {
 	APP_FONT_SIZE_STORAGE_KEY,
 	applyAppZoomAction,
 } from "@/lib/app-font-size";
+import {
+	i18n,
+	REPLY_LANGUAGE_STORAGE_KEY,
+	UI_LANGUAGE_STORAGE_KEY,
+} from "@/lib/i18n";
 import { SettingsView } from "./settings-view";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -54,6 +59,7 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
+	await i18n.changeLanguage("en");
 });
 
 describe("SettingsView font size", () => {
@@ -112,5 +118,39 @@ describe("SettingsView font size", () => {
 		expect(container.textContent).toContain("20px");
 		expect(updatedSlider?.getAttribute("aria-valuenow")).toBe("20");
 		expect(increaseButton?.disabled).toBe(true);
+	});
+
+	it("stores the selected interface and reply languages", async () => {
+		await act(async () => {
+			root.render(
+				<SettingsView
+					onExportDiagnostics={vi.fn()}
+					onNavigateSection={vi.fn()}
+					section="General"
+				/>,
+			);
+		});
+
+		const interfaceLanguage = container.querySelector<HTMLSelectElement>(
+			'select[aria-label="Interface language"]',
+		);
+		const replyLanguage = container.querySelector<HTMLSelectElement>(
+			'select[aria-label="Reply language"]',
+		);
+		expect(interfaceLanguage?.value).toBe("en");
+		expect(replyLanguage?.value).toBe("en");
+
+		await act(async () => {
+			if (!interfaceLanguage || !replyLanguage) return;
+			interfaceLanguage.value = "zh-CN";
+			interfaceLanguage.dispatchEvent(new Event("change", { bubbles: true }));
+			replyLanguage.value = "zh-CN";
+			replyLanguage.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+
+		expect(window.localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBe("zh-CN");
+		expect(window.localStorage.getItem(REPLY_LANGUAGE_STORAGE_KEY)).toBe(
+			"zh-CN",
+		);
 	});
 });

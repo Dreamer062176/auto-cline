@@ -18,6 +18,7 @@ import {
 	useState,
 } from "react";
 import { IconButton, type IconButtonProps } from "../button.js";
+import { useUiMessage } from "../ui-messages.js";
 import {
 	DisclosureContent,
 	type DisclosureContentPresentation,
@@ -325,11 +326,19 @@ export type ConversationEmptyStateProps = HTMLAttributes<HTMLDivElement> & {
 export const ConversationEmptyState = ({
 	children,
 	className,
-	description = "Start a conversation to see messages here.",
+	description,
 	icon,
-	title = "No messages yet",
+	title,
 	...props
-}: ConversationEmptyStateProps) => (
+}: ConversationEmptyStateProps) => {
+	const defaultTitle = useUiMessage("noMessagesYet", "No messages yet");
+	const defaultDescription = useUiMessage(
+		"startConversation",
+		"Start a conversation to see messages here.",
+	);
+	const resolvedTitle = title ?? defaultTitle;
+	const resolvedDescription = description ?? defaultDescription;
+	return (
 	<div className={classNames("cline-chat-empty-state", className)} {...props}>
 		{children ?? (
 			<>
@@ -337,13 +346,14 @@ export const ConversationEmptyState = ({
 					<div className="cline-chat-empty-state-icon">{icon}</div>
 				) : null}
 				<div>
-					<h3>{title}</h3>
-					{description ? <p>{description}</p> : null}
+					<h3>{resolvedTitle}</h3>
+					{resolvedDescription ? <p>{resolvedDescription}</p> : null}
 				</div>
 			</>
 		)}
 	</div>
-);
+	);
+};
 
 export type ConversationScrollButtonProps = Omit<
 	ButtonHTMLAttributes<HTMLButtonElement>,
@@ -351,19 +361,23 @@ export type ConversationScrollButtonProps = Omit<
 >;
 
 export const ConversationScrollButton = ({
-	"aria-label": ariaLabel = "Scroll to latest message",
+	"aria-label": ariaLabel,
 	children,
 	className,
 	onClick,
 	...props
 }: ConversationScrollButtonProps) => {
+	const defaultLabel = useUiMessage(
+		"scrollToLatest",
+		"Scroll to latest message",
+	);
 	const { scrollToBottom, showScrollButton } = useConversation();
 	if (!showScrollButton) return null;
 
 	return (
 		<button
 			{...props}
-			aria-label={ariaLabel}
+			aria-label={ariaLabel ?? defaultLabel}
 			className={classNames("cline-chat-scroll-button", className)}
 			onClick={(event) => {
 				onClick?.(event);

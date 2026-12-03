@@ -10,6 +10,7 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -67,15 +68,37 @@ function profileIdOrThrow(profile: RemoteEnvironmentProfile): string {
 	return profile.id;
 }
 
-function statusLabel(value: string): string {
-	if (value === "untested") return "Not tested";
-	return value
-		.split("-")
-		.map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
-		.join(" ");
+const REMOTE_STATUS_LABELS: Record<string, string> = {
+	untested: "Not tested",
+	connected: "Connected",
+	passed: "Passed",
+	ready: "Ready",
+	connecting: "Connecting",
+	disconnecting: "Disconnecting",
+	testing: "Testing",
+	installing: "Installing",
+	failed: "Failed",
+	error: "Error",
+	active: "Active",
+	inactive: "Inactive",
+};
+
+function statusLabel(
+	value: string,
+	t: (key: string, options?: { defaultValue: string }) => string,
+): string {
+	const english =
+		REMOTE_STATUS_LABELS[value] ??
+		value
+			.split("-")
+			.map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+			.join(" ");
+	if (!REMOTE_STATUS_LABELS[value]) return english;
+	return t(`remoteStatus.${value}`, { defaultValue: english });
 }
 
 function StatusBadge({ label, value }: { label: string; value: string }) {
+	const { t } = useTranslation("settings");
 	const isPositive =
 		value === "connected" || value === "passed" || value === "ready";
 	const isPending =
@@ -101,7 +124,7 @@ function StatusBadge({ label, value }: { label: string; value: string }) {
 				{isPending ? <Loader2 className="animate-spin" /> : null}
 				{isPositive ? <CheckCircle2 /> : null}
 				{isError ? <CircleAlert /> : null}
-				{statusLabel(value)}
+				{statusLabel(value, t)}
 			</Badge>
 		</div>
 	);
@@ -126,6 +149,7 @@ function runtimeStateFor(
 }
 
 export function RemoteEnvironmentsContent() {
+	const { t } = useTranslation("settings");
 	const [profiles, setProfiles] = useState<RemoteEnvironmentProfile[]>([]);
 	const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
 	const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
@@ -376,7 +400,9 @@ export function RemoteEnvironmentsContent() {
 			<PageHeader
 				actions={
 					<Button
-						aria-label="Refresh remote environments"
+						aria-label={t("refreshRemoteEnvironments", {
+							defaultValue: "Refresh remote environments",
+						})}
 						disabled={isLoading || isBusy}
 						onClick={() => void loadProfiles()}
 						variant="ghost"
@@ -385,15 +411,30 @@ export function RemoteEnvironmentsContent() {
 						<RefreshCw className={cn(isLoading && "animate-spin")} />
 					</Button>
 				}
-				title="Remote Environments"
-				description="Manage your remote SSH hosts and their configurations."
+				title={t("remoteTitle", { defaultValue: "Remote Environments" })}
+				description={t("remoteDescription", {
+					defaultValue:
+						"Manage your remote SSH hosts and their configurations.",
+				})}
 			/>
 
 			{error ? (
 				<Alert className="mb-5" variant="destructive">
 					<CircleAlert />
-					<AlertTitle>Remote environment error</AlertTitle>
-					<AlertDescription>{error}</AlertDescription>
+					<AlertTitle>
+						{t("remoteEnvironmentError", {
+							defaultValue: "Remote environment error",
+						})}
+					</AlertTitle>
+					<AlertDescription>
+						{error ===
+						"The desktop backend did not return an SSH profile ID."
+							? t("remoteMissingProfileId", {
+									defaultValue:
+										"The desktop backend did not return an SSH profile ID.",
+								})
+							: error}
+					</AlertDescription>
 				</Alert>
 			) : null}
 
@@ -401,7 +442,7 @@ export function RemoteEnvironmentsContent() {
 				<Card className="h-112 gap-4 overflow-hidden py-5">
 					<CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3 px-5">
 						<CardTitle className="flex items-center gap-2">
-							SSH Hosts
+							{t("sshHosts", { defaultValue: "SSH Hosts" })}
 							<Badge variant="secondary">{profiles.length}</Badge>
 						</CardTitle>
 						<Button
@@ -411,19 +452,21 @@ export function RemoteEnvironmentsContent() {
 							size="xs"
 						>
 							<Plus />
-							New Host
+							{t("newHost", { defaultValue: "New Host" })}
 						</Button>
 					</CardHeader>
 					<CardContent className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3">
 						{isLoading ? (
 							<div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
 								<Loader2 className="size-4 animate-spin" />
-								Loading SSH hosts…
+								{t("loadingSshHosts", { defaultValue: "Loading SSH hosts…" })}
 							</div>
 						) : profiles.length === 0 ? (
 							<PageEmptyState>
-								No SSH hosts yet. Add the address for your first remote
-								environment.
+								{t("noSshHosts", {
+									defaultValue:
+										"No SSH hosts yet. Add the address for your first remote environment.",
+								})}
 							</PageEmptyState>
 						) : (
 							profiles.map((profile) => {
@@ -459,7 +502,7 @@ export function RemoteEnvironmentsContent() {
 													className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 													variant="outline"
 												>
-													Active
+													{t("remoteHostActive", { defaultValue: "Active" })}
 												</Badge>
 											) : runtime.connection === "connecting" ? (
 												<Loader2 className="size-4 animate-spin text-muted-foreground" />
@@ -476,7 +519,8 @@ export function RemoteEnvironmentsContent() {
 					<CardHeader className="px-5">
 						<div className="flex items-center justify-between gap-3">
 							<CardTitle>
-								{selectedProfile?.name ?? "Adding New Host..."}
+								{selectedProfile?.name ??
+									t("addingNewHost", { defaultValue: "Adding New Host..." })}
 							</CardTitle>
 							{draft.id ? (
 								<Button
@@ -491,36 +535,49 @@ export function RemoteEnvironmentsContent() {
 						</div>
 						{hasSavedDestination ? (
 							<CardDescription>
-								Create a new host to change the SSH host, user, or port.
+								{t("createNewHostToChange", {
+									defaultValue:
+										"Create a new host to change the SSH host, user, or port.",
+								})}
 							</CardDescription>
 						) : null}
 					</CardHeader>
 					<CardContent className="space-y-5 px-5">
 						<div className="grid grid-cols-2 gap-4 max-[620px]:grid-cols-1">
 							<div className="space-y-2">
-								<Label htmlFor="remote-name">Name</Label>
+								<Label htmlFor="remote-name">
+									{t("remoteName", { defaultValue: "Name" })}
+								</Label>
 								<Input
 									disabled={isBusy}
 									id="remote-name"
 									onChange={(event) => updateDraft("name", event.target.value)}
-									placeholder="Build server"
+									placeholder={t("remoteNamePlaceholder", {
+										defaultValue: "Build server",
+									})}
 									value={draft.name}
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="remote-host">SSH host</Label>
+								<Label htmlFor="remote-host">
+									{t("remoteSshHost", { defaultValue: "SSH host" })}
+								</Label>
 								<Input
 									autoCapitalize="none"
 									disabled={isBusy || hasSavedDestination}
 									id="remote-host"
 									onChange={(event) => updateDraft("host", event.target.value)}
-									placeholder="dev.example.com or ssh-config-alias"
+									placeholder={t("remoteHostPlaceholder", {
+										defaultValue: "dev.example.com or ssh-config-alias",
+									})}
 									spellCheck={false}
 									value={draft.host}
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="remote-user">User (optional)</Label>
+								<Label htmlFor="remote-user">
+									{t("remoteUserOptional", { defaultValue: "User (optional)" })}
+								</Label>
 								<Input
 									autoCapitalize="none"
 									disabled={isBusy || hasSavedDestination}
@@ -532,7 +589,9 @@ export function RemoteEnvironmentsContent() {
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="remote-port">Port</Label>
+								<Label htmlFor="remote-port">
+									{t("remotePort", { defaultValue: "Port" })}
+								</Label>
 								<Input
 									disabled={isBusy || hasSavedDestination}
 									id="remote-port"
@@ -546,7 +605,9 @@ export function RemoteEnvironmentsContent() {
 												: Number(event.target.value),
 										)
 									}
-									placeholder="22 (from SSH config by default)"
+									placeholder={t("remotePortPlaceholder", {
+										defaultValue: "22 (from SSH config by default)",
+									})}
 									type="number"
 									value={
 										draft.port === undefined || Number.isNaN(draft.port)
@@ -558,7 +619,11 @@ export function RemoteEnvironmentsContent() {
 						</div>
 
 						<div className="space-y-2">
-							<Label htmlFor="remote-identity">Identity file (optional)</Label>
+							<Label htmlFor="remote-identity">
+								{t("remoteIdentityOptional", {
+									defaultValue: "Identity file (optional)",
+								})}
+							</Label>
 							<Input
 								disabled={isBusy}
 								id="remote-identity"
@@ -570,19 +635,41 @@ export function RemoteEnvironmentsContent() {
 								value={draft.identityFile ?? ""}
 							/>
 							<p className="text-xs text-muted-foreground">
-								Password sign-in is not supported. The host key must already be
-								trusted in your SSH known_hosts file.
+								{t("remoteIdentityHint", {
+									defaultValue:
+										"Password sign-in is not supported. The host key must already be trusted in your SSH known_hosts file.",
+								})}
 							</p>
 						</div>
 
 						{formError ? (
-							<p className="text-sm text-destructive">{formError}</p>
+							<p className="text-sm text-destructive">
+								{formError === "Name is required."
+									? t("remoteNameRequired", {
+											defaultValue: "Name is required.",
+										})
+									: formError === "SSH host is required."
+										? t("remoteHostRequired", {
+												defaultValue: "SSH host is required.",
+											})
+										: formError ===
+												"Port must be a whole number between 1 and 65535."
+											? t("remotePortInvalid", {
+													defaultValue:
+														"Port must be a whole number between 1 and 65535.",
+												})
+											: formError}
+							</p>
 						) : null}
 
 						<div className="rounded-lg border bg-muted/30 p-4">
 							<div className="mb-3 flex items-center justify-between gap-3">
 								<div className="flex items-center gap-2">
-									<p className="text-sm font-medium">Environment status</p>
+									<p className="text-sm font-medium">
+										{t("environmentStatus", {
+											defaultValue: "Environment status",
+										})}
+									</p>
 								</div>
 								<Button
 									disabled={isBusy}
@@ -596,31 +683,33 @@ export function RemoteEnvironmentsContent() {
 									) : (
 										<Plug />
 									)}
-									Test Connection
+									{t("testConnection", { defaultValue: "Test Connection" })}
 								</Button>
 							</div>
 							<div className="grid grid-cols-2 gap-x-5 gap-y-3 max-[620px]:grid-cols-1">
 								<StatusBadge
-									label="Environment"
+									label={t("remoteEnvironment", { defaultValue: "Environment" })}
 									value={draft.id === activeProfileId ? "active" : "inactive"}
 								/>
 								<StatusBadge
-									label="Connection"
+									label={t("remoteConnection", { defaultValue: "Connection" })}
 									value={selectedRuntime.connection}
 								/>
 								<StatusBadge
-									label="Connection test"
+									label={t("remoteConnectionTest", {
+										defaultValue: "Connection test",
+									})}
 									value={selectedRuntime.test}
 								/>
 								<StatusBadge
-									label="Cline setup"
+									label={t("remoteClineSetup", { defaultValue: "Cline setup" })}
 									value={selectedRuntime.bootstrap}
 								/>
 							</div>
 
 							{selectedRuntime.remotePlatform || selectedRuntime.remoteArch ? (
 								<p className="mt-3 text-xs text-muted-foreground">
-									Remote:{" "}
+									{t("remotePlatformPrefix", { defaultValue: "Remote:" })}{" "}
 									{[selectedRuntime.remotePlatform, selectedRuntime.remoteArch]
 										.filter(Boolean)
 										.join(" · ")}
@@ -651,7 +740,9 @@ export function RemoteEnvironmentsContent() {
 									{busyAction?.action === "save" ? (
 										<Loader2 className="animate-spin" />
 									) : null}
-									{hasSavedDestination ? "Save" : "Add"}
+									{hasSavedDestination
+										? t("save", { defaultValue: "Save" })
+										: t("add", { defaultValue: "Add" })}
 								</Button>
 							</div>
 						</div>
@@ -667,15 +758,26 @@ export function RemoteEnvironmentsContent() {
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete SSH host?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{t("deleteSshHostTitle", { defaultValue: "Delete SSH host?" })}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{deleteTarget
-								? `Delete “${deleteTarget.name}” from remote environments? Projects and Cline session data remain on the remote host.`
-								: "Delete this SSH host from remote environments?"}
+								? t("deleteSshHostNamed", {
+										defaultValue:
+											"Delete “{{name}}” from remote environments? Projects and Cline session data remain on the remote host.",
+										name: deleteTarget.name,
+									})
+								: t("deleteSshHostGeneric", {
+										defaultValue:
+											"Delete this SSH host from remote environments?",
+									})}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isBusy}>Cancel</AlertDialogCancel>
+						<AlertDialogCancel disabled={isBusy}>
+							{t("cancel", { defaultValue: "Cancel" })}
+						</AlertDialogCancel>
 						<AlertDialogAction
 							className={buttonVariants({ variant: "destructive" })}
 							disabled={isBusy || !deleteTarget}
@@ -683,7 +785,7 @@ export function RemoteEnvironmentsContent() {
 								if (deleteTarget) void deleteProfile(deleteTarget);
 							}}
 						>
-							Delete
+							{t("delete", { defaultValue: "Delete" })}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

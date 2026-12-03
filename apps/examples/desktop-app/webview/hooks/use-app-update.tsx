@@ -4,6 +4,15 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { desktopClient, isTauriAvailable } from "@/lib/desktop-client";
+import { i18n } from "@/lib/i18n";
+
+function updateText(
+	key: string,
+	defaultValue: string,
+	options?: Record<string, unknown>,
+): string {
+	return i18n.t(key, { ns: "settings", defaultValue, ...options });
+}
 
 export type AppUpdateStatus = {
 	state: "idle" | "checking" | "downloading" | "ready" | "error";
@@ -99,7 +108,7 @@ export async function restartToApplyUpdate(): Promise<boolean> {
 	} catch (error) {
 		toast({
 			variant: "destructive",
-			title: "Restart failed",
+			title: updateText("updates.restartFailed", "Restart failed"),
 			description: error instanceof Error ? error.message : String(error),
 		});
 		return false;
@@ -113,19 +122,23 @@ let notifiedVersion: string | null = null;
 function showUpdateReadyToast(version: string) {
 	notifiedVersion = version;
 	toast({
-		title: `Update ready: v${version}`,
-		description:
+		title: updateText("updates.updateReady", "Update ready: v{{version}}", {
+			version,
+		}),
+		description: updateText(
+			"updates.updateReadyDescription",
 			"The new version has been downloaded. Restart now, or later from the update button next to the Cline logo.",
+		),
 		duration: Number.POSITIVE_INFINITY,
 		className: "flex-col items-start gap-3 space-x-0",
 		action: (
 			<ToastAction
-				altText="Restart now"
+				altText={updateText("updates.restartNow", "Restart now")}
 				onClick={() => {
 					void restartToApplyUpdate();
 				}}
 			>
-				Restart now
+				{updateText("updates.restartNow", "Restart now")}
 			</ToastAction>
 		),
 	});
@@ -138,7 +151,7 @@ function showUpdateReadyToast(version: string) {
  */
 export async function checkForUpdateAndNotify(): Promise<void> {
 	const checking = toast({
-		title: "Checking for updates...",
+		title: updateText("updates.checking", "Checking for updates..."),
 		duration: Number.POSITIVE_INFINITY,
 	});
 	const status = await checkForUpdateNow();
@@ -146,9 +159,14 @@ export async function checkForUpdateAndNotify(): Promise<void> {
 	if (!status) {
 		toast({
 			variant: "destructive",
-			title: "Unable to check for updates",
-			description:
+			title: updateText(
+				"updates.unableToCheck",
+				"Unable to check for updates",
+			),
+			description: updateText(
+				"updates.unableToCheckDescription",
 				"The update check could not be started. Try again in a moment.",
+			),
 		});
 		return;
 	}
@@ -161,14 +179,19 @@ export async function checkForUpdateAndNotify(): Promise<void> {
 		case "error":
 			toast({
 				variant: "destructive",
-				title: "Update check failed",
-				description: status.error ?? "Unknown error",
+				title: updateText("updates.checkFailed", "Update check failed"),
+				description:
+					status.error ??
+					updateText("updates.unknownError", "Unknown error"),
 			});
 			return;
 		default:
 			toast({
-				title: "You're up to date",
-				description: "You're already running the latest version of Cline.",
+				title: updateText("updates.upToDate", "You're up to date"),
+				description: updateText(
+					"updates.upToDateDescription",
+					"You're already running the latest version of Cline.",
+				),
 			});
 	}
 }

@@ -177,18 +177,25 @@ describe("OnboardingView", () => {
 		return button;
 	}
 
-	async function render(onComplete = vi.fn()) {
+	async function render(
+		onComplete = vi.fn(),
+		initialStep: "welcome" | "connect" | "github" | "import" | "done" = "welcome",
+	) {
 		await act(async () => {
 			root.render(
 				<AccountProvider>
-					<OnboardingView onComplete={onComplete} />
+					<OnboardingView
+						includeProviderSetup={initialStep === "connect"}
+						initialStep={initialStep}
+						onComplete={onComplete}
+					/>
 				</AccountProvider>,
 			);
 		});
 		return onComplete;
 	}
 
-	it("walks from welcome to the connect step", async () => {
+	it("leaves the welcome step without opening provider setup", async () => {
 		await render();
 
 		// The welcome step layers the standalone bot over a separate interactive
@@ -217,69 +224,11 @@ describe("OnboardingView", () => {
 			buttonByText("Get started").click();
 		});
 
-		// Cline is selected by default. The inactive API-key card is inert so its
-		// controls cannot receive pointer or keyboard input through the overlay.
-		expect(container.textContent).toContain("Set up Cline");
-		const clineOption = container.querySelector(
-			'[data-onboarding-option="cline"]',
-		);
-		expect(
-			Array.from(clineOption?.querySelectorAll("li") ?? []).map((item) =>
-				item.textContent?.trim(),
-			),
-		).toEqual([
-			"Regular free model promotions",
-			"Subscribe to ClinePass for generous usage across the best open weights models like DeepSeek, Kimi, and GLM",
-			"No API key needed",
-		]);
-		const apiKeyOption = container.querySelector(
-			'[data-onboarding-option="api-key"]',
-		);
-		const recommendedBadge = Array.from(
-			container.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
-		).find((badge) => badge.textContent === "Recommended");
-		expect(clineOption?.getAttribute("data-selected")).toBe("true");
-		expect(apiKeyOption?.getAttribute("data-selected")).toBe("false");
-		expect(recommendedBadge).not.toBeNull();
-		// Preserve the appearance of the desktop-local Badge after decoupling
-		// onboarding from the shared UI package's badge migration.
-		for (const className of [
-			"border-primary/30",
-			"bg-primary/10",
-			"text-primary-emphasis",
-			"rounded-sm",
-			"!pt-[0.3rem]",
-			"!pb-[0.2rem]",
-		]) {
-			expect(recommendedBadge?.className).toContain(className);
-		}
-		expect(
-			clineOption
-				?.querySelector("[data-onboarding-option-content]")
-				?.hasAttribute("inert"),
-		).toBe(false);
-		expect(
-			apiKeyOption
-				?.querySelector("[data-onboarding-option-content]")
-				?.hasAttribute("inert"),
-		).toBe(true);
-		expect(
-			container.querySelector('[data-onboarding-content="panel"]'),
-		).not.toBeNull();
-		const connectGrid = container.querySelector(
-			'[data-welcome-hero-variant="grid-only"]',
-		);
-		expect(connectGrid).not.toBeNull();
-		expect((connectGrid as HTMLElement).dataset.welcomeHeroLayout).toBe(
-			"full-bleed",
-		);
+		expect(container.textContent).not.toContain("Set up Cline");
 	});
 
 	it("moves the accent selected state to the chosen setup option", async () => {
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 
 		const clineOption = container.querySelector(
 			'[data-onboarding-option="cline"]',
@@ -338,10 +287,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("keeps the Cline API key form chevron static while toggling the panel", async () => {
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 
 		// The design uses the chevron as a disclosure affordance without rotating
 		// it; aria-expanded and panel visibility carry the actual state.
@@ -375,10 +321,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("completes without connecting when skipped", async () => {
-		const onComplete = await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		const onComplete = await render(vi.fn(), "connect");
 		await act(async () => {
 			buttonByText("Skip").click();
 		});
@@ -413,10 +356,7 @@ describe("OnboardingView", () => {
 			}
 			return {};
 		});
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 		expect(container.textContent).toContain("Signed in as");
 
 		await act(async () => {
@@ -474,10 +414,7 @@ describe("OnboardingView", () => {
 			}
 			return {};
 		});
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 		await act(async () => {
 			buttonByText("Continue").click();
 		});
@@ -497,10 +434,7 @@ describe("OnboardingView", () => {
 			// also what an unreachable sidecar resolves to: flag disabled.
 			return {};
 		});
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 		await act(async () => {
 			buttonByText("Continue").click();
 		});
@@ -510,10 +444,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("lets the user cancel a pending browser sign-in", async () => {
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 
 		let rejectLogin!: (error: Error) => void;
 		invoke.mockImplementation(async (command: string) => {
@@ -552,8 +483,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("stays on Welcome when sign-in completes after Back", async () => {
-		await render();
-		await act(async () => buttonByText("Get started").click());
+		await render(vi.fn(), "connect");
 		let finishLogin!: () => void;
 		invoke.mockImplementation(async (command: string) => {
 			if (command === "run_provider_oauth_login") {
@@ -580,12 +510,11 @@ describe("OnboardingView", () => {
 			provider: "cline",
 		});
 		await act(async () => buttonByText("Get started").click());
-		expect(container.textContent).toContain("Signed in as");
+		expect(container.textContent).not.toContain("Set up Cline");
 	});
 
 	it("keeps sign-in busy during account refresh and does not advance after Cancel", async () => {
-		await render();
-		await act(async () => buttonByText("Get started").click());
+		await render(vi.fn(), "connect");
 		let finishRefresh!: (user: { email: string; displayName: string }) => void;
 		invoke.mockImplementation(async (command: string) => {
 			if (command === "cline_account") {
@@ -608,10 +537,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("connects with a Cline API key when OAuth sign-in is not used", async () => {
-		const onComplete = await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		const onComplete = await render(vi.fn(), "connect");
 
 		await act(async () => {
 			buttonByText("Use a Cline API key").click();
@@ -668,10 +594,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("rejects an invalid Cline API key and rolls back the saved key", async () => {
-		await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		await render(vi.fn(), "connect");
 		await act(async () => {
 			buttonByText("Use a Cline API key").click();
 		});
@@ -715,10 +638,7 @@ describe("OnboardingView", () => {
 	});
 
 	it("keeps Cline sign-in available while API-key setup is expanded", async () => {
-		const onComplete = await render();
-		await act(async () => {
-			buttonByText("Get started").click();
-		});
+		const onComplete = await render(vi.fn(), "connect");
 		// Expand the bring-your-own-key form; drive state through the select's
 		// props via the API key path (jsdom cannot open the radix listbox).
 		const expandButton = container.querySelector<HTMLButtonElement>(
