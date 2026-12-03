@@ -30,6 +30,58 @@ describe("ClineAccountService", () => {
 		expect(balance).toEqual({ balance: 5, userId: "user-1" });
 	});
 
+	it("preserves the degradation envelope in fetchUsageTransactionsWithMeta (#10)", async () => {
+		const fetchImpl = vi.fn(async () =>
+			new Response(
+				JSON.stringify({
+					success: true,
+					data: {
+						items: [],
+						degraded: true,
+						reason: "upstream_unavailable",
+						asOf: "2026-01-01T00:00:00Z",
+					},
+				}),
+				{ status: 200 },
+			),
+		);
+		const service = new ClineAccountService({
+			apiBaseUrl: "https://api.cline.bot",
+			getAuthToken: async () => "workos:token-123",
+			getCurrentUserId: () => "user-1",
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+		});
+
+		const result = await service.fetchUsageTransactionsWithMeta();
+		expect(result).toEqual({
+			items: [],
+			degraded: true,
+			reason: "upstream_unavailable",
+			asOf: "2026-01-01T00:00:00Z",
+		});
+	});
+
+	it("fetchUsageTransactions still returns a plain array (backward compatible)", async () => {
+		const fetchImpl = vi.fn(async () =>
+			new Response(
+				JSON.stringify({
+					success: true,
+					data: { items: [{ id: "tx-1" }], degraded: true },
+				}),
+				{ status: 200 },
+			),
+		);
+		const service = new ClineAccountService({
+			apiBaseUrl: "https://api.cline.bot",
+			getAuthToken: async () => "workos:token-123",
+			getCurrentUserId: () => "user-1",
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+		});
+
+		const transactions = await service.fetchUsageTransactions();
+		expect(transactions).toEqual([{ id: "tx-1" }]);
+	});
+
 	it("resolves organization member id from /users/me when not provided", async () => {
 		const fetchImpl = vi
 			.fn()

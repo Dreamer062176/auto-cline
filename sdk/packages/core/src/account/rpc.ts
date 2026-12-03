@@ -7,8 +7,10 @@ import type {
 	ClineAccountOrganization,
 	ClineAccountOrganizationBalance,
 	ClineAccountOrganizationUsageTransaction,
+	ClineAccountOrganizationUsageTransactionsResult,
 	ClineAccountPaymentTransaction,
 	ClineAccountUsageTransaction,
+	ClineAccountUsageTransactionsResult,
 	ClineAccountUser,
 	FeaturebaseTokenResponse,
 	UserCurrentPlan,
@@ -20,6 +22,9 @@ export interface ClineAccountOperations {
 	fetchUsageTransactions(
 		userId?: string,
 	): Promise<ClineAccountUsageTransaction[]>;
+	fetchUsageTransactionsWithMeta?(
+		userId?: string,
+	): Promise<ClineAccountUsageTransactionsResult>;
 	fetchPaymentTransactions(
 		userId?: string,
 	): Promise<ClineAccountPaymentTransaction[]>;
@@ -31,6 +36,9 @@ export interface ClineAccountOperations {
 		organizationId: string;
 		memberId?: string;
 	}): Promise<ClineAccountOrganizationUsageTransaction[]>;
+	fetchOrganizationUsageTransactionsWithMeta?(
+		input: { organizationId: string; memberId?: string },
+	): Promise<ClineAccountOrganizationUsageTransactionsResult>;
 	switchAccount(organizationId?: string | null): Promise<void>;
 	fetchFeaturebaseToken?(): Promise<FeaturebaseTokenResponse | undefined>;
 	fetchCurrentUserPlan?(): Promise<UserCurrentPlan | undefined>;
@@ -53,6 +61,12 @@ export async function executeClineAccountAction(
 			return service.fetchBalance(request.userId);
 		case "fetchUsageTransactions":
 			return service.fetchUsageTransactions(request.userId);
+		case "fetchUsageTransactionsWithMeta":
+			return service.fetchUsageTransactionsWithMeta
+				? service.fetchUsageTransactionsWithMeta(request.userId)
+				: service
+						.fetchUsageTransactions(request.userId)
+						.then((items) => ({ items }));
 		case "fetchPaymentTransactions":
 			return service.fetchPaymentTransactions(request.userId);
 		case "fetchUserOrganizations":
@@ -64,6 +78,18 @@ export async function executeClineAccountAction(
 				organizationId: request.organizationId,
 				memberId: request.memberId,
 			});
+		case "fetchOrganizationUsageTransactionsWithMeta":
+			return service.fetchOrganizationUsageTransactionsWithMeta
+				? service.fetchOrganizationUsageTransactionsWithMeta({
+						organizationId: request.organizationId,
+						memberId: request.memberId,
+					})
+				: service
+						.fetchOrganizationUsageTransactions({
+							organizationId: request.organizationId,
+							memberId: request.memberId,
+						})
+						.then((items) => ({ items }));
 		case "switchAccount":
 			await service.switchAccount(request.organizationId);
 			return { updated: true };
@@ -118,6 +144,16 @@ export class RpcClineAccountService implements ClineAccountOperations {
 		});
 	}
 
+	public async fetchUsageTransactionsWithMeta(
+		userId?: string,
+	): Promise<ClineAccountUsageTransactionsResult> {
+		return this.request<ClineAccountUsageTransactionsResult>({
+			action: "clineAccount",
+			operation: "fetchUsageTransactionsWithMeta",
+			...(userId?.trim() ? { userId: userId.trim() } : {}),
+		});
+	}
+
 	public async fetchPaymentTransactions(
 		userId?: string,
 	): Promise<ClineAccountPaymentTransaction[]> {
@@ -160,6 +196,22 @@ export class RpcClineAccountService implements ClineAccountOperations {
 		return this.request<ClineAccountOrganizationUsageTransaction[]>({
 			action: "clineAccount",
 			operation: "fetchOrganizationUsageTransactions",
+			organizationId: orgId,
+			...(input.memberId?.trim() ? { memberId: input.memberId.trim() } : {}),
+		});
+	}
+
+	public async fetchOrganizationUsageTransactionsWithMeta(input: {
+		organizationId: string;
+		memberId?: string;
+	}): Promise<ClineAccountOrganizationUsageTransactionsResult> {
+		const orgId = input.organizationId.trim();
+		if (!orgId) {
+			throw new Error("organizationId is required");
+		}
+		return this.request<ClineAccountOrganizationUsageTransactionsResult>({
+			action: "clineAccount",
+			operation: "fetchOrganizationUsageTransactionsWithMeta",
 			organizationId: orgId,
 			...(input.memberId?.trim() ? { memberId: input.memberId.trim() } : {}),
 		});

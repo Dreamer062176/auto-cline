@@ -33,6 +33,29 @@ export interface UserRemoteConfigResponse {
 export interface ClineAccountBalance {
 	balance: number;
 	userId: string;
+	/** Server-side soft failure: the balance could not be read, show
+	 * "unavailable" instead of $0.00 (per-key wallet degraded mode). */
+	degraded?: boolean;
+	reason?: string;
+	asOf?: string;
+}
+
+/** Degradation envelope carried alongside usage lists so an empty-but-unavailable
+ * list is not rendered as "no usage" (#10). */
+export interface ClineAccountDegradationMeta {
+	degraded?: boolean;
+	reason?: string;
+	asOf?: string;
+}
+
+export interface ClineAccountUsageTransactionsResult
+	extends ClineAccountDegradationMeta {
+	items: ClineAccountUsageTransaction[];
+}
+
+export interface ClineAccountOrganizationUsageTransactionsResult
+	extends ClineAccountDegradationMeta {
+	items: ClineAccountOrganizationUsageTransaction[];
 }
 
 export interface ClineAccountUsageTransaction {
@@ -79,6 +102,9 @@ export interface ClineOrganization {
 export interface ClineAccountOrganizationBalance {
 	balance: number;
 	organizationId: string;
+	degraded?: boolean;
+	reason?: string;
+	asOf?: string;
 }
 
 export interface FeaturebaseTokenResponse {

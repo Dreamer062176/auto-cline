@@ -14,13 +14,17 @@ export {
 	persistClineAccountTelemetryIdentity,
 	resolveClineAccountTelemetryIdentity,
 } from "./telemetry";
+export { MICRO_USD_PER_USD, microUsdToDollars } from "./money";
 export type {
 	ClineAccountBalance,
+	ClineAccountDegradationMeta,
 	ClineAccountOrganization,
 	ClineAccountOrganizationBalance,
 	ClineAccountOrganizationUsageTransaction,
+	ClineAccountOrganizationUsageTransactionsResult,
 	ClineAccountPaymentTransaction,
 	ClineAccountUsageTransaction,
+	ClineAccountUsageTransactionsResult,
 	ClineAccountUser,
 	ClineOrganization,
 	ClineSubscriptionPlan,

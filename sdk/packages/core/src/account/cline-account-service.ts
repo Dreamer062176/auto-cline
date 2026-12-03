@@ -3,8 +3,10 @@ import type {
 	ClineAccountOrganization,
 	ClineAccountOrganizationBalance,
 	ClineAccountOrganizationUsageTransaction,
+	ClineAccountOrganizationUsageTransactionsResult,
 	ClineAccountPaymentTransaction,
 	ClineAccountUsageTransaction,
+	ClineAccountUsageTransactionsResult,
 	ClineAccountUser,
 	ClineOrganization,
 	ClineSubscriptionPlan,
@@ -130,6 +132,27 @@ export class ClineAccountService {
 		return response.items ?? [];
 	}
 
+	/**
+	 * Same list read with the server's degradation envelope preserved (the plain
+	 * variant drops it). An empty-but-degraded list must not render as "no
+	 * usage" (#10).
+	 */
+	public async fetchUsageTransactionsWithMeta(
+		userId?: string,
+	): Promise<ClineAccountUsageTransactionsResult> {
+		const resolvedUserId = await this.resolveUserId(userId);
+		const response =
+			await this.request<ClineAccountUsageTransactionsResult>(
+				`/api/v1/users/${encodeURIComponent(resolvedUserId)}/usages`,
+			);
+		return {
+			items: response?.items ?? [],
+			degraded: response?.degraded,
+			reason: response?.reason,
+			asOf: response?.asOf,
+		};
+	}
+
 	public async fetchPaymentTransactions(
 		userId?: string,
 	): Promise<ClineAccountPaymentTransaction[]> {
@@ -204,6 +227,32 @@ export class ClineAccountService {
 			`/api/v1/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(memberId)}/usages`,
 		);
 		return response.items ?? [];
+	}
+
+	/** Organization usage list with the degradation envelope preserved (#10). */
+	public async fetchOrganizationUsageTransactionsWithMeta(input: {
+		organizationId: string;
+		memberId?: string;
+	}): Promise<ClineAccountOrganizationUsageTransactionsResult> {
+		const organizationId = input.organizationId.trim();
+		if (!organizationId) {
+			throw new Error("organizationId is required");
+		}
+
+		const memberId = await this.resolveOrganizationMemberId(
+			organizationId,
+			input.memberId,
+		);
+		const response =
+			await this.request<ClineAccountOrganizationUsageTransactionsResult>(
+				`/api/v1/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(memberId)}/usages`,
+			);
+		return {
+			items: response?.items ?? [],
+			degraded: response?.degraded,
+			reason: response?.reason,
+			asOf: response?.asOf,
+		};
 	}
 
 	public async switchAccount(organizationId?: string | null): Promise<void> {
