@@ -17,6 +17,7 @@ import {
 import { AgentHeader } from "@/components/agent-header";
 import { AgentSidebar } from "@/components/agent-sidebar";
 import { HubStartupScreen } from "@/components/hub-startup-screen";
+import { RequireClineLogin } from "@/components/require-cline-login";
 import { HubUpdateRequiredDialog } from "@/components/hub-update-required-dialog";
 import { QuitHoldHandler } from "@/components/quit-hold-handler";
 import { SessionCommandBar } from "@/components/session-command-bar";
@@ -415,7 +416,11 @@ export default function Home() {
 		<>
 			{loaded ? (
 				<Activity mode={hubReady ? "visible" : "hidden"}>
-					<App />
+					<AccountProvider>
+						<RequireClineLogin>
+							<App />
+						</RequireClineLogin>
+					</AccountProvider>
 				</Activity>
 			) : null}
 			{hubReady ? null : <HubStartupScreen {...startup} />}
@@ -516,9 +521,8 @@ function App() {
 	);
 	// Shared by the sidebar search icon and the Cmd/Ctrl+P shortcut.
 	const handleOpenCommandBar = useCallback(() => setCommandBarOpen(true), []);
-	// "welcome" for the full first-run flow; "connect" when re-entered from
-	// the in-app "connect a model" notice, which should land directly on the
-	// provider setup step.
+	// "welcome" for the first-run flow. The provider setup page is not part of
+	// that flow; "Connect a model" opens Settings → Providers instead.
 	const [onboardingInitialStep, setOnboardingInitialStep] =
 		useState<OnboardingStep>("welcome");
 	const environmentSelectionRevision = useRef(0);
@@ -844,9 +848,8 @@ function App() {
 	}, [handleNewThread]);
 
 	const handleOpenSetup = useCallback(() => {
-		setOnboardingInitialStep("connect");
-		setShowOnboarding(true);
-	}, []);
+		navigateWith({ settingsSection: "Providers", view: "settings" });
+	}, [navigateWith]);
 
 	const handleOpenSession = useCallback(
 		async (
@@ -1249,7 +1252,7 @@ function App() {
 	]);
 
 	return (
-		<AccountProvider>
+		<>
 			<SidebarProvider>
 				<WindowTitleBarProvider
 					contentEnabled={!showOnboarding && view === "chat"}
@@ -1362,7 +1365,7 @@ function App() {
 												handleSettingsSectionChange("Providers")
 											}
 											onOpenLocalModels={() =>
-												handleSettingsSectionChange("Local Models")
+												handleSettingsSectionChange("Providers")
 											}
 											onOpenAccountSettings={() =>
 												handleSettingsSectionChange("Account")
@@ -1464,7 +1467,7 @@ function App() {
 					open
 				/>
 			) : null}
-		</AccountProvider>
+		</>
 	);
 }
 

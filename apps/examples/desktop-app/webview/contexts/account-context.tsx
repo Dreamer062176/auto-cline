@@ -17,6 +17,8 @@ export const ACCOUNT_IDENTITY_STORAGE_KEY = "cline.code.account-identity.v1";
 const SIGNED_OUT_ERROR_MARKERS = [
 	"No Cline account auth token found",
 	"no longer valid",
+	"failed with status 401",
+	"requires re-authentication",
 ];
 
 type AccountContextValue = {
@@ -24,17 +26,21 @@ type AccountContextValue = {
 	/** False until the first identity lookup has finished, so a `null` user
 	 * can be told apart from "still loading". */
 	accountReady: boolean;
+	/** True only after `fetchMe` has confirmed an authenticated user in this
+	 * session. A cached localStorage identity alone never sets this to true. */
+	accountVerified: boolean;
 	organizations: ClineAccountOrganization[];
 	activeOrganization: ClineAccountOrganization | null;
-	refreshAccount: () => Promise<void>;
+	refreshAccount: () => Promise<ClineAccountUser | null>;
 };
 
 const AccountContext = createContext<AccountContextValue>({
 	user: null,
 	accountReady: false,
+	accountVerified: false,
 	organizations: [],
 	activeOrganization: null,
-	refreshAccount: async () => undefined,
+	refreshAccount: async () => null,
 });
 
 export function parseCachedAccountUser(
@@ -100,8 +106,9 @@ export function isSignedOutAccountError(error: unknown): boolean {
 export function AccountProvider({ children }: { children: React.ReactNode }) {
 	const [user, setUser] = useState<ClineAccountUser | null>(null);
 	const [accountReady, setAccountReady] = useState(false);
+	const [accountVerified, setAccountVerified] = useState(false);
 
-	const refreshAccount = useCallback(async () => {
+	const refreshAccount = useCallback(async (): Promise<ClineAccountUser | null> => {
 		try {
 			const me = await desktopClient.invoke<ClineAccountUser>("cline_account", {
 				action: "clineAccount",
@@ -111,18 +118,25 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 			// state that clears the cached identity without any error handling.
 			if (isClineAccountNotAuthenticatedResult(me)) {
 				setUser(null);
+				setAccountVerified(false);
 				writeCachedAccountUser(null);
-				return;
+				return null;
 			}
-			setUser(me ?? null);
-			writeCachedAccountUser(me ?? null);
+			const nextUser = me ?? null;
+			setUser(nextUser);
+			setAccountVerified(Boolean(nextUser));
+			writeCachedAccountUser(nextUser);
+			return nextUser;
 		} catch (error) {
 			if (isSignedOutAccountError(error)) {
 				setUser(null);
+				setAccountVerified(false);
 				writeCachedAccountUser(null);
 			}
 			// Transient failures (offline, sidecar restarting) keep the cached
-			// identity rather than flashing a signed-out state.
+			// identity rather than flashing a signed-out state, but do not mark
+			// the session as freshly verified.
+			return null;
 		} finally {
 			setAccountReady(true);
 		}
@@ -143,12 +157,13 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 		return {
 			user,
 			accountReady,
+			accountVerified,
 			organizations,
 			activeOrganization:
 				organizations.find((organization) => organization.active) ?? null,
 			refreshAccount,
 		};
-	}, [accountReady, refreshAccount, user]);
+	}, [accountReady, accountVerified, refreshAccount, user]);
 
 	return (
 		<AccountContext.Provider value={value}>{children}</AccountContext.Provider>
