@@ -102,7 +102,11 @@ export async function writeDesktopThirdPartyNotices(options: {
 			webview: inputListPath("webview"),
 		},
 		allowMissingInputLists: options.allowMissingInputLists,
-		extraEntries: bunRuntimeEntries(PRODUCT),
+		extraEntries: bunRuntimeEntries(PRODUCT, {
+			// Local `tauri dev` may use a newer Bun than the vendored notices.
+			// Release builds still refuse the mismatch.
+			allowVersionMismatch: options.allowMissingInputLists,
+		}),
 		packageEntries: await cargoCrateEntries(
 			join(APP_ROOT, "src-tauri/Cargo.toml"),
 			cargoTargets(options.targetTriple),

@@ -61,7 +61,7 @@ function machoRunsOn(path: string, arch: RemoteHelperTarget["arch"]): boolean {
 // ship unsigned and fail notarization. The bundled CLI is the signed,
 // notarized, universal Mach-O in the bundle, so it serves both x64 and arm64
 // Mac remotes from a Mac. Under `tauri dev` the backend may run on a system
-// Bun, so fall back to the CLI that beforeDevCommand compiles.
+// Bun, so fall back to the CLI that `bun run dev` compiles before Tauri starts.
 function macCliCandidates(
 	target: RemoteHelperTarget,
 	desktopCliPath: string | undefined,

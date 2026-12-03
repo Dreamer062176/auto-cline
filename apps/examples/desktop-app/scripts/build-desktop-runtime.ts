@@ -1,5 +1,16 @@
-import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import {
+	closeSync,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	readSync,
+	renameSync,
+	rmSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { $ } from "bun";
 import {
@@ -114,7 +125,26 @@ const bundleDesktopBackend = async (): Promise<void> => {
 	});
 	const defines = telemetryDefineArgs();
 	const metafile = inputListPath("backend").replace(/\.json$/, ".meta.json");
-	await $`bun build ./sidecar/index.ts --target bun --minify ${defines} --outfile ${DESKTOP_BACKEND_BUNDLE} --metafile=${metafile}`;
+	// Spawn bun.exe directly. On Windows `bun` is often a `.cmd` shim, and Bun
+	// refuses to forward `--define process.env.X=""` through cmd.exe.
+	const build = Bun.spawn(
+		[
+			process.execPath,
+			"build",
+			"./sidecar/index.ts",
+			"--target",
+			"bun",
+			"--minify",
+			...defines,
+			`--outfile=${DESKTOP_BACKEND_BUNDLE}`,
+			`--metafile=${metafile}`,
+		],
+		{ cwd: APP_ROOT, stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+	);
+	const buildExit = await build.exited;
+	if (buildExit !== 0) {
+		throw new Error(`desktop backend bundle failed with exit code ${buildExit}`);
+	}
 	const { inputs } = JSON.parse(readFileSync(metafile, "utf8")) as {
 		inputs: Record<string, unknown>;
 	};
@@ -141,8 +171,75 @@ const bundleDesktopBackend = async (): Promise<void> => {
 // cross-compiles need ("Failed to extract executable for 'bun-linux-x64-…'").
 // Bun skips the download when `$BUN_INSTALL_CACHE_DIR/bun-<target>-v<version>`
 // already exists, so seed those two files from the @oven/bun-<target> npm
-// packages first; desktop-publish.yml does exactly that in its Windows job.
+// packages first; desktop-publish.yml does the same in its Windows job.
+const LINUX_REMOTE_BUN_TARGETS = ["linux-x64-baseline", "linux-aarch64"] as const;
+
+const bunInstallCacheDir = (): string =>
+	process.env.BUN_INSTALL_CACHE_DIR?.trim() ||
+	join(homedir(), ".bun", "install", "cache");
+
+const isElf = (file: string): boolean => {
+	const fd = openSync(file, "r");
+	try {
+		const header = Buffer.alloc(4);
+		return (
+			readSync(fd, header, 0, 4, 0) === 4 &&
+			header[0] === 0x7f &&
+			header.toString("utf8", 1, 4) === "ELF"
+		);
+	} finally {
+		closeSync(fd);
+	}
+};
+
+const seedWindowsLinuxBunRuntimes = async (): Promise<void> => {
+	if (process.platform !== "win32") return;
+	const cacheDir = bunInstallCacheDir();
+	mkdirSync(cacheDir, { recursive: true });
+	const version = Bun.version;
+	for (const target of LINUX_REMOTE_BUN_TARGETS) {
+		const dest = join(cacheDir, `bun-${target}-v${version}`);
+		if (existsSync(dest) && isElf(dest)) continue;
+		const url = `https://registry.npmjs.org/@oven/bun-${target}/-/bun-${target}-${version}.tgz`;
+		console.log(`Seeding Bun runtime ${dest}`);
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(`failed to download ${url}: ${response.status}`);
+		}
+		const archive = `${dest}.tgz`;
+		const work = `${dest}.extract`;
+		const tmpDest = `${dest}.tmp`;
+		try {
+			await Bun.write(archive, response);
+			rmSync(work, { recursive: true, force: true });
+			mkdirSync(work, { recursive: true });
+			const systemRoot = process.env.SystemRoot || "C:\\Windows";
+			const winTar = join(systemRoot, "System32", "tar.exe");
+			const tarCmd = existsSync(winTar) ? winTar : "tar";
+			const extracted = Bun.spawn(
+				[tarCmd, "-xzf", archive, "-C", work, "package/bin/bun"],
+				{ stdout: "inherit", stderr: "inherit" },
+			);
+			const exitCode = await extracted.exited;
+			if (exitCode !== 0) {
+				throw new Error(`failed to extract ${archive} (exit ${exitCode})`);
+			}
+			rmSync(tmpDest, { force: true });
+			cpSync(join(work, "package", "bin", "bun"), tmpDest);
+			if (!isElf(tmpDest)) {
+				throw new Error(`${tmpDest} is not an ELF executable`);
+			}
+			renameSync(tmpDest, dest);
+		} finally {
+			rmSync(work, { recursive: true, force: true });
+			rmSync(archive, { force: true });
+			rmSync(tmpDest, { force: true });
+		}
+	}
+};
+
 const buildRemoteClis = async (): Promise<void> => {
+	await seedWindowsLinuxBunRuntimes();
 	for (const targetTriple of [
 		"x86_64-unknown-linux-gnu",
 		"aarch64-unknown-linux-gnu",

@@ -12,15 +12,18 @@ function read(file: string): string {
 }
 
 /** Notices for the Bun runtime that `bun build --compile` embeds in every executable. */
-export function bunRuntimeEntries(product: string): NoticeEntry[] {
+export function bunRuntimeEntries(
+	product: string,
+	options?: { allowVersionMismatch?: boolean },
+): NoticeEntry[] {
 	const vendored = JSON.parse(read("notices.json")) as {
 		bunVersion: string;
 		entries: NoticeEntry[];
 	};
 	if (Bun.version !== vendored.bunVersion) {
-		throw new Error(
-			`[third-party-notices] building with Bun ${Bun.version}, but the Bun runtime notices are for ${vendored.bunVersion}; run bun scripts/third-party-notices/update-bun-runtime.ts`,
-		);
+		const message = `[third-party-notices] building with Bun ${Bun.version}, but the Bun runtime notices are for ${vendored.bunVersion}; run bun scripts/third-party-notices/update-bun-runtime.ts`;
+		if (!options?.allowVersionMismatch) throw new Error(message);
+		console.warn(message);
 	}
 	const [bun, ...bundled] = vendored.entries;
 	const webkit = process.versions.webkit;
