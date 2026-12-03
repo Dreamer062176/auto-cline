@@ -740,7 +740,7 @@ async function handleClineResponseError(
 const cline = createClineLikeSpec({
 	id: "cline",
 	family: "cline",
-	name: "Cline Usage-Billing",
+	name: "Solis",
 	popular: 1,
 	modelsFactory: buildClineModels,
 	// A new user has no credits yet, so the offline default is the first free

@@ -43,10 +43,9 @@ export interface ResolveProviderRequestHeadersInput {
 }
 
 export const DEFAULT_CLINE_REQUEST_HEADERS: Record<string, string> = {
-	"HTTP-Referer": "https://cline.bot",
-	"X-Title": "Cline",
+	"X-Title": "Solis",
 	"X-IS-MULTIROOT": "false",
-	"X-CLIENT-TYPE": "cline-sdk",
+	"X-CLIENT-TYPE": "solis-desktop",
 };
 
 function isClineBillingProvider(providerId: string): boolean {
